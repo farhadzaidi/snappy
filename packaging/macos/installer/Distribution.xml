@@ -3,11 +3,13 @@
     The installer for Snappy.app, filled in and built by tools/release/macos.sh. It installs
     into /Applications only, runs natively on Apple silicon and Intel, and refuses older macOS
     than the app's LSMinimumSystemVersion.
+
+    rootVolumeOnly, though deprecated, is what keeps Installer from offering "Change Install
+    Location…": with a <domains> element it always offers the button, even for one domain.
 -->
 <installer-gui-script minSpecVersion="2">
     <title>Snappy</title>
-    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
-    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
     <volume-check>
         <allowed-os-versions>
             <os-version min="@MINIMUM_SYSTEM_VERSION@"/>
