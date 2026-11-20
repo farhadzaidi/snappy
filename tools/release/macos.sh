@@ -152,8 +152,12 @@ if [[ "$signing" != ad-hoc ]]; then
 fi
 
 tools/macos/bundle.sh --universal
-lipo "$app/Contents/MacOS/snappy" -verify_arch arm64 x86_64
-lipo "$app/Contents/Helpers/Snappy App.app/Contents/MacOS/snappy-app" -verify_arch arm64 x86_64
+# One architecture per check: newer lipo refuses -verify_arch with more than one.
+for binary in "$app/Contents/MacOS/snappy" "$app/Contents/Helpers/Snappy App.app/Contents/MacOS/snappy-app"; do
+    for arch in arm64 x86_64; do
+        lipo "$binary" -verify_arch "$arch"
+    done
+done
 
 if ((notarizing)); then
     # Notarize the app on its own first, so it's stapled before it goes in the disk image and
