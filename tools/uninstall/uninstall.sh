@@ -80,7 +80,7 @@ confirm() {
 clean_up() {
     local arguments=(--uninstall)
     $keep_settings && arguments+=(--keep-settings)
-    "$1" "${arguments[@]}"
+    SNAPPY_UNINSTALL_SCRIPT=1 "$1" "${arguments[@]}"
 }
 
 # After Snappy's own cleanup didn't finish: whether to remove the program anyway.

@@ -3,11 +3,12 @@
 use std::process::ExitCode;
 
 use snappy_engine::{Paths, windows_left_hidden, windows_may_be_hidden};
+use snappy_platform::launch::UNINSTALL_SCRIPT_ENV;
 use snappy_platform::uninstall::{QuitRequest, Removal};
 
 use super::messages::{
-    DONE, NO_HOME, NOT_DONE, NOT_RUNNING, NOT_SETTLED, QUIT, SETTLING, STILL_HIDDEN, STILL_RUNNING, deleted,
-    kept_settings, not_deleted,
+    DONE, NO_HOME, NOT_DONE, NOT_RUNNING, NOT_SETTLED, QUIT, REMOVE_PROGRAM, SETTLING, STILL_HIDDEN,
+    STILL_RUNNING, deleted, kept_settings, not_deleted,
 };
 use super::{folders, system};
 use crate::paths;
@@ -65,6 +66,9 @@ pub fn run(keep_settings: bool) -> ExitCode {
 
     if complete {
         println!("{DONE}");
+        if std::env::var_os(UNINSTALL_SCRIPT_ENV).is_none() {
+            println!("{REMOVE_PROGRAM}");
+        }
         ExitCode::SUCCESS
     } else {
         println!("{NOT_DONE}");

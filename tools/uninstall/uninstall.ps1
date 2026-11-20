@@ -105,10 +105,14 @@ public static extern bool PostMessageW(System.IntPtr window, uint message, Syste
 function Invoke-Cleanup([string] $Program) {
     $arguments = @('--uninstall')
     if ($KeepSettings) { $arguments += '--keep-settings' }
+    # Snappy then leaves removing the program to this script.
+    $env:SNAPPY_UNINSTALL_SCRIPT = '1'
     $process = Start-Process -FilePath $Program -ArgumentList $arguments -NoNewWindow -PassThru
     # Reading the handle first keeps the exit code, which Windows PowerShell otherwise loses.
     $null = $process.Handle
     $process.WaitForExit()
+    # `irm | iex` runs this in the person's own session; don't leave the variable there.
+    Remove-Item Env:SNAPPY_UNINSTALL_SCRIPT -ErrorAction SilentlyContinue
     return $process.ExitCode
 }
 

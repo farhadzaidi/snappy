@@ -137,7 +137,7 @@ A crash leaves things as stopping for a restart does. [Restarts](features.md#aft
 3. **Each adapter removes what it added** outside Snappy's folders, in its `uninstall` module: Open at login everywhere, and on Linux the app icon, the GNOME extension, Snappy's XKB option, KDE's keyboard settings and its applications entry, and what KDE's shortcut service keeps. Linux runs every desktop's part, since Snappy may have run on more than one.
 4. **The folders go**: Snappy's settings, state, and logs folders, the web view's data that Tauri keeps for the app, and on macOS what the system keeps for it in `~/Library`, the same as the Homebrew cask's `--zap` list. With `SNAPPY_HOME` set, or in the Microsoft Store package, only Snappy's own entries in that folder go. `--keep-settings` keeps the settings file.
 
-It says what it did, one line at a time, and exits with status 1 if anything is left. On Windows the daemon has no console of its own, so it attaches to the terminal it was run from.
+It says what it did, one line at a time, and exits with status 1 if anything is left. When it's done, it says to uninstall the program the way it was installed. The uninstall scripts set `SNAPPY_UNINSTALL_SCRIPT` to leave that line out, since they remove the program themselves. On Windows the daemon has no console of its own, so it attaches to the terminal it was run from.
 
 ### Swapping in your own build
 

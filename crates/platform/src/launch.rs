@@ -16,5 +16,8 @@ pub const KEEP_SETTINGS: &str = "--keep-settings";
 pub const PROCESS_SERIAL_NUMBER_PREFIX: &str = "-psn_";
 /// Names a folder to hold every file instead of the standard locations.
 pub const HOME_ENV: &str = "SNAPPY_HOME";
+/// Set by the uninstall scripts around `UNINSTALL`, since they remove the program
+/// themselves; without it, Snappy says to remove the program the way it was installed.
+pub const UNINSTALL_SCRIPT_ENV: &str = "SNAPPY_UNINSTALL_SCRIPT";
 /// Set to 1 to turn the debug log on whatever the settings say.
 pub const DEBUG_ENV: &str = "SNAPPY_DEBUG";

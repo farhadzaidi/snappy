@@ -76,6 +76,15 @@ fn the_powershell_script_names_the_daemons_window_and_the_installers_publisher()
 }
 
 #[test]
+fn both_scripts_tell_snappy_they_remove_the_program_themselves() {
+    let variable = snappy_platform::launch::UNINSTALL_SCRIPT_ENV;
+    assert!(repository_file("tools/uninstall/uninstall.sh").contains(&format!("{variable}=1 \"$1\"")));
+    let script = repository_file("tools/uninstall/uninstall.ps1");
+    assert!(script.contains(&format!("$env:{variable} = '1'")));
+    assert!(script.contains(&format!("Remove-Item Env:{variable}")));
+}
+
+#[test]
 fn every_release_carries_both_scripts() {
     let workflow = repository_file(".github/workflows/release.yml");
     for script in ["uninstall.sh", "uninstall.ps1"] {
