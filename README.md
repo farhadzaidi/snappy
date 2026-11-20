@@ -76,8 +76,8 @@ brew install --cask farhadzaidi/tap/snappy
 
 **Or download it**
 
-1. Get `Snappy-<version>-macos-universal.dmg` from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest).
-2. Open it, and drag Snappy to Applications.
+1. Get `Snappy-<version>-macos-universal.dmg` or `Snappy-<version>-macos-universal.pkg` from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest).
+2. Open it. From the `.dmg`, drag Snappy to Applications; the `.pkg` installs it there itself.
 
 ### Windows
 

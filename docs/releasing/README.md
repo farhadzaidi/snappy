@@ -82,7 +82,7 @@ On Windows, for `x64` or `arm64`. It needs WiX 5 and NSIS, and the script's head
 pwsh tools\release\windows.ps1 -Arch x64
 ```
 
-On macOS. It signs and notarizes the disk image when [the signing secrets](#signing-the-macos-build) are in its environment, or signs with your own identity named in `SNAPPY_SIGN_IDENTITY`:
+On macOS. It signs and notarizes the disk image and the installer package when [the signing secrets](#signing-the-macos-build) are in its environment, or signs with your own identity named in `SNAPPY_SIGN_IDENTITY`:
 
 ```sh
 tools/release/macos.sh
@@ -135,6 +135,7 @@ The workflow runs on the tag wherever it points. Keep `main`'s version ahead of 
 | File | What it is |
 |---|---|
 | `Snappy-{v}-macos-universal.dmg` | `Snappy.app`, built by `tools/macos/bundle.sh --universal`, with a link to Applications to drag it onto |
+| `Snappy-{v}-macos-universal.pkg` | The same `Snappy.app`, in an installer package that puts it in `/Applications`, from `packaging/macos/installer/` |
 | `Snappy-{v}-windows-x64.msi`, `Snappy-{v}-windows-arm64.msi` | Windows Installer packages, from `packaging/windows/snappy.wxs` (WiX 5) |
 | `Snappy-{v}-windows-x64-setup.exe`, `Snappy-{v}-windows-arm64-setup.exe` | Setup programs, from `packaging/windows/snappy.nsi` (NSIS 3) |
 | `snappy-app_{v}_amd64.deb`, `snappy-app_{v}_arm64.deb` | Debian and Ubuntu packages |
@@ -184,6 +185,14 @@ The disk image holds `Snappy.app` and a link to `/Applications`. Both programs a
 - **With the certificate only**, it's signed but not notarized. Gatekeeper still blocks it.
 - **With neither**, it's signed ad hoc. macOS blocks it until the user allows it in System Settings → Privacy & Security, and asks for Accessibility again after every update, because an ad-hoc signature changes with each build.
 
+The installer package holds the same app, stapled when it was notarized. It's the macOS counterpart of the Windows MSI:
+
+- **Where it installs.** Always `/Applications/Snappy.app`, for every user, which takes an administrator's password. It refuses to install on a macOS older than the app's `LSMinimumSystemVersion`, and runs natively on Apple silicon, without asking for Rosetta.
+- **Over an existing copy.** It replaces the copy in `/Applications`, whichever version that is, and leaves copies elsewhere alone: `packaging/macos/installer/component.plist` turns off bundle relocation, which would otherwise update a copy of Snappy wherever macOS last saw one, such as an unpacked download, and version checking, which would skip installing an older version without saying so.
+- **A running Snappy** stops for a restart before the app is replaced, so windows hidden in other workspaces stay hidden, and starts again afterwards, without opening its window. The installer's `preinstall` and `postinstall` scripts do this, for each user whose Snappy was running.
+- **Its receipt**, `io.github.farhadzaidi.Snappy.pkg`, stays in `pkgutil --pkgs` until `uninstall.sh` forgets it.
+- **Signing.** With the [Developer ID Installer certificate](#the-developer-id-installer-certificate), it's signed, and with the API key also notarized and stapled. Without the certificate it's built unsigned, and macOS blocks it until the user allows it in System Settings → Privacy & Security, the way it does an ad-hoc disk image. The macOS job's summary says which.
+
 ## Signing the macOS build
 
 The macOS build signs and notarizes itself when these repository secrets exist. Add each under the repository's **Settings → Secrets and variables → Actions → New repository secret**. All of them need a paid Apple Developer Program membership.
@@ -192,6 +201,7 @@ The macOS build signs and notarizes itself when these repository secrets exist. 
 |---|---|
 | `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate and its private key, as a `.p12` file, base64-encoded |
 | `MACOS_CERTIFICATE_PASSWORD` | The password the `.p12` was exported with |
+| `MACOS_INSTALLER_CERTIFICATE_P12` | The Developer ID Installer certificate and its private key, as a `.p12` file exported with the same password, base64-encoded |
 | `APPLE_TEAM_ID` | The Apple Developer team's ID, ten characters, which picks that team's identity from the `.p12` |
 | `APP_STORE_CONNECT_KEY_ID` | The App Store Connect API key's ID |
 | `APP_STORE_CONNECT_ISSUER_ID` | The issuer ID shown above the API keys |
@@ -216,6 +226,14 @@ Only the team's Account Holder can create one. On a Mac:
 7. The team ID is in parentheses in the certificate's name, and under **Membership details** on the account page. Save it as `APPLE_TEAM_ID`.
 
 Keep the `.p12` and its password somewhere safe, such as a password manager, and delete other copies. The certificate lasts five years; renewing it means repeating these steps.
+
+### The Developer ID Installer certificate
+
+The installer package is signed with a second certificate, made the same way: follow the steps above, choosing **Developer ID Installer** in step 3. In step 5 it's listed as **Developer ID Installer: *your name* (*team ID*)**. Export it with the same password as the Application certificate, since `MACOS_CERTIFICATE_PASSWORD` unlocks both, then encode it and paste it as `MACOS_INSTALLER_CERTIFICATE_P12`:
+
+```sh
+base64 -i DeveloperIDInstaller.p12 | pbcopy
+```
 
 ### The App Store Connect API key
 

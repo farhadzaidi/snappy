@@ -62,7 +62,7 @@ That writes:
 
 ## Homebrew
 
-Homebrew installs Mac apps as **casks**. Snappy's cask lives in a tap, a repository of your own that Homebrew reads, so it needs no one's approval. Each release, the workflow writes the new version and the disk image's checksum into `Casks/snappy.rb` there and pushes it.
+Homebrew installs Mac apps as **casks**. Snappy's cask lives in a tap, a repository of your own that Homebrew reads, so it needs no one's approval. Each release, the workflow writes the new version and the disk image's checksum into `Casks/snappy.rb` there and pushes it. The cask installs from the disk image, not the installer package: Homebrew copies the app itself, and needs no administrator's password or installer receipt to do it.
 
 The cask also says what to clean up: uninstalling stops the launch agent and quits Snappy, and `--zap` removes its settings, state, and logs.
 

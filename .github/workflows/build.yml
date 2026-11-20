@@ -170,6 +170,7 @@ jobs:
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          MACOS_INSTALLER_CERTIFICATE_P12: ${{ secrets.MACOS_INSTALLER_CERTIFICATE_P12 }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -185,6 +186,14 @@ jobs:
           *) note="**ad-hoc signed only**: the MACOS_CERTIFICATE_P12 secret isn't set. macOS blocks it until the user allows it in System Settings → Privacy & Security, and asks for Accessibility again after each update." ;;
           esac
           echo "**macOS:** the disk image is $note" >>"$GITHUB_STEP_SUMMARY"
+          pkg_signing="$(sed -n 's/^pkg_signing=//p' "$RUNNER_TEMP/macos.log")"
+          pkg_notarized="$(sed -n 's/^pkg_notarized=//p' "$RUNNER_TEMP/macos.log")"
+          case "$pkg_signing/$pkg_notarized" in
+          developer-id/yes) note="signed with Developer ID Installer, notarized, and stapled." ;;
+          developer-id/no) note="signed with Developer ID Installer but **not notarized**, so Gatekeeper blocks it." ;;
+          *) note="**unsigned**: the MACOS_INSTALLER_CERTIFICATE_P12 secret isn't set. macOS blocks it until the user allows it in System Settings → Privacy & Security." ;;
+          esac
+          echo "**macOS:** the installer package is $note" >>"$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: packages-macos

@@ -1,18 +1,26 @@
 #!/bin/bash
-# Build dist/release/Snappy-<version>-macos-universal.dmg: a universal Snappy.app, built by
-# tools/macos/bundle.sh, beside a link to /Applications.
+# Build the macOS release from a universal Snappy.app, built by tools/macos/bundle.sh:
+#   dist/release/Snappy-<version>-macos-universal.dmg   the app beside a link to /Applications
+#   dist/release/Snappy-<version>-macos-universal.pkg   an installer that puts it in /Applications
 #
-# Signing, from the first that applies:
+# Signing the app and the disk image, from the first that applies:
 #   - MACOS_CERTIFICATE_P12 (base64) and MACOS_CERTIFICATE_PASSWORD: a Developer ID
 #     Application certificate, imported into a keychain of its own for this run. With
 #     APPLE_TEAM_ID set, the identity must belong to that team.
 #   - SNAPPY_SIGN_IDENTITY: an identity already in your keychains.
 #   - Otherwise ad hoc. Such a build only runs after the user approves it in System
 #     Settings, and macOS asks for Accessibility again after every update.
+# Signing the installer, from the first that applies:
+#   - MACOS_INSTALLER_CERTIFICATE_P12 (base64), with MACOS_CERTIFICATE_PASSWORD: a Developer
+#     ID Installer certificate, imported into the same keychain.
+#   - SNAPPY_INSTALLER_IDENTITY: an installer identity already in your keychains.
+#   - Otherwise it's unsigned, and macOS blocks it until the user allows it in System Settings.
 # With APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID, and APP_STORE_CONNECT_KEY_P8
-# (base64) also set, a signed build is notarized, and the app and the disk image are stapled.
+# (base64) also set, a signed build is notarized, and the app, the disk image, and a signed
+# installer are stapled.
 #
-# Prints `signing=<developer-id|identity|ad-hoc>` and `notarized=<yes|no>` last, for CI.
+# Prints `signing=<developer-id|identity|ad-hoc>`, `notarized=<yes|no>`,
+# `pkg_signing=<developer-id|identity|unsigned>`, and `pkg_notarized=<yes|no>` last, for CI.
 set -euo pipefail
 
 # shellcheck source=tools/release/common.sh
@@ -22,8 +30,13 @@ cd "$release_root"
 version="$(snappy_version)"
 app="$release_root/dist/Snappy.app"
 dmg="$release_out/Snappy-$version-macos-universal.dmg"
+pkg="$release_out/Snappy-$version-macos-universal.pkg"
+# The installer's receipt names it; tools/uninstall/uninstall.sh forgets the receipt by it.
+package_id=io.github.farhadzaidi.Snappy.pkg
+installer="$release_root/packaging/macos/installer"
 work="$(mktemp -d)"
 keychain=""
+keychain_password=""
 original_keychains=()
 
 cleanup() {
@@ -36,31 +49,41 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Imports the Developer ID certificate into a temporary keychain and signs with it.
-import_certificate() {
+# Creates a keychain for this run, searched before the user's own, the first time it's called.
+make_keychain() {
+    [[ -z "$keychain" ]] || return 0
     keychain="$work/release.keychain-db"
-    local password
-    password="$(uuidgen)"
-    base64 --decode <<<"$MACOS_CERTIFICATE_P12" >"$work/certificate.p12"
-    security create-keychain -p "$password" "$keychain"
+    keychain_password="$(uuidgen)"
+    security create-keychain -p "$keychain_password" "$keychain"
     # No automatic locking during a long build.
     security set-keychain-settings "$keychain"
-    security unlock-keychain -p "$password" "$keychain"
-    security import "$work/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" \
-        -T /usr/bin/codesign >/dev/null
-    rm "$work/certificate.p12"
-    # Let codesign use the key without asking.
-    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+    security unlock-keychain -p "$keychain_password" "$keychain"
     while IFS= read -r listed; do
         original_keychains+=("$(tr -d '" ' <<<"$listed")")
     done < <(security list-keychains -d user)
     security list-keychains -d user -s "$keychain" "${original_keychains[@]}"
+}
 
-    SNAPPY_SIGN_IDENTITY="$(security find-identity -p codesigning "$keychain" |
-        awk -v team="(${APPLE_TEAM_ID:-})" '
-            !found && /"Developer ID Application: / && (team == "()" || index($0, team)) { print $2; found = 1 }')"
-    [[ -n "$SNAPPY_SIGN_IDENTITY" ]] ||
-        die "MACOS_CERTIFICATE_P12 holds no Developer ID Application identity${APPLE_TEAM_ID:+ for team $APPLE_TEAM_ID}"
+# Imports a base64 .p12 ($1) into the run's keychain, for the tool at $2 to use.
+import_p12() {
+    make_keychain
+    base64 --decode <<<"$1" >"$work/certificate.p12"
+    security import "$work/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T "$2" >/dev/null
+    rm "$work/certificate.p12"
+    # Let Apple's tools use the keys without asking.
+    security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" \
+        >/dev/null
+}
+
+# The run's keychain's first identity of the kind $1, such as "Developer ID Application",
+# under the find-identity policy $2, of APPLE_TEAM_ID's team when that's set: its SHA-1 hash,
+# a tab, and its name.
+keychain_identity() {
+    security find-identity -p "$2" "$keychain" |
+        awk -v kind="\"$1: " -v team="(${APPLE_TEAM_ID:-})" '
+            !found && index($0, kind) && (team == "()" || index($0, team)) {
+                hash = $2; sub(/^[^"]*"/, ""); sub(/"[^"]*$/, ""); print hash "\t" $0; found = 1
+            }'
 }
 
 # A string field of notarytool's one-line JSON output.
@@ -86,10 +109,16 @@ notarize() {
     fi
 }
 
+if [[ -n "${MACOS_CERTIFICATE_P12:-}${MACOS_INSTALLER_CERTIFICATE_P12:-}" && -z "${MACOS_CERTIFICATE_PASSWORD:-}" ]]; then
+    die "a certificate is set without MACOS_CERTIFICATE_PASSWORD"
+fi
+
 signing=ad-hoc
 if [[ -n "${MACOS_CERTIFICATE_P12:-}" ]]; then
-    [[ -n "${MACOS_CERTIFICATE_PASSWORD:-}" ]] || die "MACOS_CERTIFICATE_P12 is set without MACOS_CERTIFICATE_PASSWORD"
-    import_certificate
+    import_p12 "$MACOS_CERTIFICATE_P12" /usr/bin/codesign
+    SNAPPY_SIGN_IDENTITY="$(keychain_identity "Developer ID Application" codesigning | cut -f1)"
+    [[ -n "$SNAPPY_SIGN_IDENTITY" ]] ||
+        die "MACOS_CERTIFICATE_P12 holds no Developer ID Application identity${APPLE_TEAM_ID:+ for team $APPLE_TEAM_ID}"
     signing=developer-id
 elif [[ -n "${SNAPPY_SIGN_IDENTITY:-}" && "$SNAPPY_SIGN_IDENTITY" != - ]]; then
     signing=identity
@@ -98,6 +127,19 @@ else
     SNAPPY_SIGN_IDENTITY=-
 fi
 export SNAPPY_SIGN_IDENTITY
+
+pkg_signing=unsigned
+installer_identity="${SNAPPY_INSTALLER_IDENTITY:-}"
+if [[ -n "${MACOS_INSTALLER_CERTIFICATE_P12:-}" ]]; then
+    import_p12 "$MACOS_INSTALLER_CERTIFICATE_P12" /usr/bin/productbuild
+    # By name: productbuild finds identities by name, in the keychain it's given.
+    installer_identity="$(keychain_identity "Developer ID Installer" basic | cut -f2)"
+    [[ -n "$installer_identity" ]] ||
+        die "MACOS_INSTALLER_CERTIFICATE_P12 holds no Developer ID Installer identity${APPLE_TEAM_ID:+ for team $APPLE_TEAM_ID}"
+    pkg_signing=developer-id
+elif [[ -n "$installer_identity" ]]; then
+    pkg_signing=identity
+fi
 
 notarizing=0
 if [[ "$signing" != ad-hoc && -n "${APP_STORE_CONNECT_KEY_ID:-}" && -n "${APP_STORE_CONNECT_ISSUER_ID:-}" &&
@@ -148,6 +190,40 @@ if ((notarizing)); then
     spctl --assess --type execute --verbose "$app"
 fi
 
+# The installer: the app as a component that always lands in /Applications, replacing any
+# copy there, inside a product archive that sets where and on which systems it installs.
+root="$work/pkg-root"
+components="$work/components"
+mkdir -p "$root" "$components"
+ditto "$app" "$root/Snappy.app"
+pkgbuild --root "$root" --component-plist "$installer/component.plist" --install-location /Applications \
+    --scripts "$installer/scripts" --identifier "$package_id" --version "$version" "$components/Snappy.pkg"
+minimum_system_version="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist")"
+sed -e "s/@PACKAGE_ID@/$package_id/g" -e "s/@VERSION@/$version/g" \
+    -e "s/@MINIMUM_SYSTEM_VERSION@/$minimum_system_version/g" "$installer/Distribution.xml" >"$work/Distribution.xml"
+product_signing=()
+if [[ "$pkg_signing" != unsigned ]]; then
+    product_signing=(--sign "$installer_identity" --timestamp)
+    if [[ "$pkg_signing" == developer-id ]]; then
+        product_signing+=(--keychain "$keychain")
+    fi
+fi
+rm -f "$pkg"
+productbuild --distribution "$work/Distribution.xml" --package-path "$components" \
+    ${product_signing[@]+"${product_signing[@]}"} "$pkg"
+
+pkg_notarizing=0
+if ((notarizing)) && [[ "$pkg_signing" != unsigned ]]; then
+    pkg_notarizing=1
+    notarize "$pkg"
+    xcrun stapler staple "$pkg"
+    xcrun stapler validate "$pkg"
+    spctl --assess --type install --verbose "$pkg"
+fi
+
 echo "Built $dmg"
+echo "Built $pkg"
 echo "signing=$signing"
 echo "notarized=$( ((notarizing)) && echo yes || echo no)"
+echo "pkg_signing=$pkg_signing"
+echo "pkg_notarized=$( ((pkg_notarizing)) && echo yes || echo no)"

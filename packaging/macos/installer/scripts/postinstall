@@ -1,0 +1,18 @@
+#!/bin/bash
+# Runs as root after the installer has put Snappy.app in place. Starts Snappy again, without
+# opening its window, for each user whose Snappy preinstall stopped. Starting it any other
+# time is left to the user, or to Snappy's own Open at login.
+#
+# Arguments from the installer: $2 is the folder the app went in.
+set -u
+
+app="$2/Snappy.app"
+restart_list="${INSTALLER_TEMP:-}/snappy-restart"
+
+[[ -n "${INSTALLER_TEMP:-}" && -f "$restart_list" ]] || exit 0
+sort -u "$restart_list" | while IFS= read -r uid; do
+    # In the user's own login session, as that user.
+    launchctl asuser "$uid" sudo -u "#$uid" open -g "$app" --args --background || true
+done
+rm -f "$restart_list"
+exit 0

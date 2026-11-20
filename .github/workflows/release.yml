@@ -87,6 +87,7 @@ jobs:
           v="$VERSION"
           expected=(
             "Snappy-$v-macos-universal.dmg"
+            "Snappy-$v-macos-universal.pkg"
             "Snappy-$v-windows-x64.msi"
             "Snappy-$v-windows-x64-setup.exe"
             "Snappy-$v-windows-arm64.msi"

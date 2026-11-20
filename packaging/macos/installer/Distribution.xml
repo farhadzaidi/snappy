@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The installer for Snappy.app, filled in and built by tools/release/macos.sh. It installs
+    into /Applications only, runs natively on Apple silicon and Intel, and refuses older macOS
+    than the app's LSMinimumSystemVersion.
+-->
+<installer-gui-script minSpecVersion="2">
+    <title>Snappy</title>
+    <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+    <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+    <volume-check>
+        <allowed-os-versions>
+            <os-version min="@MINIMUM_SYSTEM_VERSION@"/>
+        </allowed-os-versions>
+    </volume-check>
+    <choices-outline>
+        <line choice="default">
+            <line choice="@PACKAGE_ID@"/>
+        </line>
+    </choices-outline>
+    <choice id="default"/>
+    <choice id="@PACKAGE_ID@" visible="false">
+        <pkg-ref id="@PACKAGE_ID@"/>
+    </choice>
+    <pkg-ref id="@PACKAGE_ID@" version="@VERSION@" onConclusion="none">Snappy.pkg</pkg-ref>
+</installer-gui-script>
