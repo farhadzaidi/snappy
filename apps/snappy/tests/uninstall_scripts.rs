@@ -52,6 +52,16 @@ fn the_shell_script_names_the_package_the_bundle_and_the_cask() {
 }
 
 #[test]
+fn the_shell_script_forgets_the_receipt_the_mac_installer_leaves() {
+    let script = repository_file("tools/uninstall/uninstall.sh");
+    let build = repository_file("tools/release/macos.sh");
+    assert!(script.contains("\nreceipt=io.github.farhadzaidi.Snappy.pkg\n"));
+    assert!(build.contains("\npackage_id=io.github.farhadzaidi.Snappy.pkg\n"));
+    assert!(build.contains(r#"--identifier "$package_id""#));
+    assert!(script.contains(r#"sudo pkgutil --forget "$receipt""#));
+}
+
+#[test]
 fn the_powershell_script_names_the_daemons_window_and_the_installers_publisher() {
     let script = repository_file("tools/uninstall/uninstall.ps1");
     assert!(script.contains("$DaemonWindowClass = 'Snappy.Daemon'"));

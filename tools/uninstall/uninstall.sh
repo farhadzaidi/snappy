@@ -11,7 +11,7 @@
 # First Snappy undoes its own changes with `snappy --uninstall`: it quits so hidden windows
 # come back, turns off Open at login, gives Caps Lock back, removes its GNOME extension and
 # KDE settings, and deletes its files. Then this removes the program the way it was
-# installed: Homebrew, the disk image, a .deb or .rpm package, or a copy of the .tar.gz.
+# installed: Homebrew, the .dmg or the .pkg, a .deb or .rpm package, or a copy of the .tar.gz.
 # Copies from the Mac App Store are removed in Launchpad. It asks once before changing
 # anything, and again before anything that needs sudo.
 set -uo pipefail
@@ -45,6 +45,8 @@ tarball_files=(
     share/licenses/snappy-app/LICENSE.md
 )
 bundle_id=io.github.farhadzaidi.Snappy
+# The receipt the .pkg installer leaves, as tools/release/macos.sh names it.
+receipt=io.github.farhadzaidi.Snappy.pkg
 cask=snappy
 
 say() {
@@ -103,9 +105,16 @@ on_mac() {
     if command -v brew >/dev/null 2>&1 && brew list --cask "$cask" >/dev/null 2>&1; then
         homebrew=true
     fi
+    local packaged=false
+    if pkgutil --pkg-info "$receipt" >/dev/null 2>&1; then
+        packaged=true
+    fi
     if [[ -z "$app" ]] && ! $homebrew; then
         say "Snappy isn't installed in Applications."
         leftovers "$HOME/Library/Application Support/Snappy" "$HOME/Library/Logs/Snappy"
+        if $packaged; then
+            forget_receipt || return 1
+        fi
         return
     fi
 
@@ -127,14 +136,28 @@ on_mac() {
         fi
     elif [[ -d "$app/Contents/_MASReceipt" ]]; then
         say "Snappy came from the Mac App Store. To finish, delete it in Launchpad, or drag it from Applications to the Trash."
+        packaged=false
     else
-        if [[ -w "$(dirname "$app")" ]]; then
-            rm -rf -- "$app" || return 1
-        else
-            ask "Deleting $app needs your password for sudo. Go on?" || return 1
+        # The installer leaves the app owned by root, so deleting it needs sudo, like
+        # forgetting the receipt; one question covers both.
+        if $packaged || [[ ! -w "$(dirname "$app")" || ! -O "$app" ]]; then
+            if $packaged; then
+                ask "Deleting $app and its installer's receipt needs your password for sudo. Go on?" || return 1
+            else
+                ask "Deleting $app needs your password for sudo. Go on?" || return 1
+            fi
             sudo rm -rf -- "$app" || return 1
+            if $packaged; then
+                sudo pkgutil --forget "$receipt" >/dev/null || return 1
+                packaged=false
+            fi
+        else
+            rm -rf -- "$app" || return 1
         fi
         say "Deleted $app."
+    fi
+    if $packaged; then
+        forget_receipt || return 1
     fi
 
     # The Accessibility permission stays listed after the app is gone.
@@ -200,6 +223,14 @@ on_linux() {
     for prefix in ${copies[@]+"${copies[@]}"}; do
         remove_copy "$prefix" || return 1
     done
+}
+
+# Forgets the receipt the .pkg installer left, once its app is gone, so macOS no longer counts
+# the package as installed.
+forget_receipt() {
+    ask "Snappy's installer left a receipt. Forgetting it needs your password for sudo. Go on?" || return 1
+    sudo pkgutil --forget "$receipt" >/dev/null || return 1
+    say "Forgot the installer's receipt."
 }
 
 # Removes a copy of the tarball's files from the prefix $1, file by file, and nothing else.
