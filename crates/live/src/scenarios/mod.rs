@@ -12,6 +12,7 @@ mod support;
 mod swaps;
 mod tabs;
 mod uninstall;
+mod unresponsive_apps;
 mod workspaces;
 
 use snappy_core::keys::Os;
@@ -38,9 +39,11 @@ use swaps::{
 };
 use tabs::{tabs_along, tabs_beside_another_desktop};
 use uninstall::{uninstalling_after_a_crash_returns_windows, uninstalling_quits_and_returns_windows};
+use unresponsive_apps::{switching_past_an_app_that_isnt_responding, switching_while_an_app_is_starved};
 use workspaces::{
-    display_change_keeps_windows_parked, quit_returns_windows, restart_keeps_workspaces, send_and_stay_batch,
-    send_and_switch, send_to_workspace, step_workspaces, workspace_switch,
+    display_change_keeps_windows_parked, minimized_window_through_switches_and_quit, quit_returns_windows,
+    restart_keeps_workspaces, send_and_stay_batch, send_and_switch, send_to_workspace, step_workspaces,
+    workspace_switch,
 };
 
 /// The platform the scenarios run on, for names and the chords it keeps.
@@ -193,6 +196,18 @@ pub const ALL: &[(&str, Scenario)] = &[
         display_change_keeps_windows_parked,
     ),
     ("quitting_returns_parked_windows", quit_returns_windows),
+    (
+        "a_minimized_window_stays_minimized_through_switches_and_comes_back_after_quitting",
+        minimized_window_through_switches_and_quit,
+    ),
+    (
+        "switching_past_an_app_that_isnt_responding_moves_the_rest",
+        switching_past_an_app_that_isnt_responding,
+    ),
+    (
+        "switching_while_an_app_is_starved_stays_responsive",
+        switching_while_an_app_is_starved,
+    ),
     ("full_screen_windows_are_never_moved", full_screen_refused),
     // Last, since on GNOME they remove the extension the others need.
     (

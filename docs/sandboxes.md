@@ -27,7 +27,7 @@ The live suite, in `crates/live`, is the closest thing to a person using Snappy.
 
 It's two programs:
 
-- **`snappy-fixture`** opens plain windows on request: ordinary ones, ones with a minimum size, ones that size in steps like a terminal, and, on macOS, native tabs. On macOS it can also move a window to the desktop showing, as a window set to follow the user moves. Each window reports its own frame, which is the ground truth. A scenario that needs windows of a second app starts a second fixture.
+- **`snappy-fixture`** opens plain windows on request: ordinary ones, ones with a minimum size, ones that size in steps like a terminal, and, on macOS, native tabs. On macOS it can also move a window to the desktop showing, as a window set to follow the user moves, and answer slowly, as an app starved of CPU does. Each window reports its own frame, which is the ground truth. A scenario that needs windows of a second app starts a second fixture.
 - **`snappy-live`** writes scratch settings, starts the daemon with `SNAPPY_HOME` pointing at a scratch folder and the debug log on, and runs the scenarios. It moves the pointer and presses keys the way hardware does, and writes `results.json` and a screenshot of each failure.
 
 `snappy-live` stops any running Snappy and takes over the pointer and keyboard. So it refuses to start unless a sandbox script has set `SNAPPY_LIVE_SANDBOX=1`.
@@ -36,8 +36,9 @@ The scenarios are in `crates/live/src/scenarios/`, one file per feature. How eac
 
 - **Shortcuts come from the run's settings**, with the Snappy key expanded. So the same scenario presses Control+Option+Command+1 on macOS and Ctrl+Alt+Super+1 on Linux.
 - **Scenarios read the debug log** for what Snappy measured and decided, such as how long a move took to settle or what a zone's caption said.
+- **Hung and starved apps are played by the fixture.** A hung app is the fixture's process stopped with a signal (`crates/live/src/hung_apps.rs`), so every Accessibility call to it times out. A starved app is the fixture making each turn of its main thread's event loop wait 80 ms first, as a starved app's waits for the CPU, so every call it answers, each a turn, takes that long. The runner reads that fixture's frames only once it answers at once again.
 - **Drags let go fast.** They release the drag key right after the mouse button, as fast as input allows. An adapter that reads the modifiers too late loses the drop.
-- **Some scenarios don't apply everywhere**, and skip with the reason, which counts as a pass. Tabs, desktops, and display-size changes run only on macOS. Snapping to a terminal's cell grid is skipped for Wayland windows, which can't ask to be sized in steps.
+- **Some scenarios don't apply everywhere**, and skip with the reason, which counts as a pass. Tabs, desktops, display-size changes, and apps that don't answer run only on macOS, and a minimized window through switches only on Windows, which keeps minimized windows off screen. Snapping to a terminal's cell grid is skipped for Wayland windows, which can't ask to be sized in steps.
 
 Posted input doesn't take exactly the path a real keyboard does. On macOS it joins after the point where Caps Lock is remapped, and after the point where the window server swallows Control-Option-Command-Delete. So the Caps Lock scenario presses F18 there instead, and a passing scenario doesn't prove a chord reaches apps ([macOS](platforms/macos.md#limitations)).
 

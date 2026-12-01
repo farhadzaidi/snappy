@@ -111,13 +111,20 @@ A workspace is a group of windows. One group shows at a time. Switching hides th
 
 ### Switching without losing a window
 
-Core's workspace session (`workspace/session.rs`) records each window's workspace, its frame, and where it waits while hidden. It makes every switch all or nothing:
+Core's workspace session (`workspace/session.rs`) records two things about each window: the workspace it belongs to, with its frame there, and where it was last seen, shown or hidden. A switch first changes where windows belong, then visits the windows that are out of step one at a time (`workspace/placing.rs`, `crates/engine/src/workspaces/visiting.rs`): it reads the window, decides from what it read, moves it at most once, and reads it back.
 
-1. Before hiding anything, it writes down which windows are about to be hidden, in a journal file. If Snappy crashes halfway, the next start knows where they went.
-2. It brings the incoming windows back before hiding the outgoing ones, so the screen is never empty in the middle of a switch.
-3. It checks every move. If one is refused, it reverses the moves already made. A window that closes during the switch just leaves the workspace.
+1. Windows coming into view are visited before windows being hidden, so the screen is never empty in the middle of a switch.
+2. A window the switch can't move stays where it is, recorded where it was seen, and the rest switch: an app that doesn't answer (asked once a pass, then left alone for the rest of it), a window with a dialog open or full screen, or an app that keeps its window from moving. Those windows are tried once more a moment later, and one message then says what was still left and what to do. Switching to the same workspace again tries them once more.
+3. Before a hide is sent, the spot it sends the window to is written in a journal file. An app may apply a hide long after it was asked to, so that spot stays in the journal for as long as the window exists, and a restart can always bring the window back from wherever a hide could have put it.
+4. A window that closes during the switch just leaves the workspace.
 
-Around that, the engine (`crates/engine/src/workspaces/switching.rs`) refuses a switch while workspaces are paused or the target is already showing, and holds it while displays are changing. Then it adds the focused app's windows to the current workspace, takes selected windows along, focuses the window that last had focus in the target workspace, saves, and updates shortcuts and overlays.
+A switch is bounded in time, so a slow or busy app can't freeze Snappy: shortcuts, clicks, and other events are handled while it runs. After about a second it focuses a window, saves, and tells the app, saying quietly that windows are still moving if any are, then carries on with the rest and takes the quiet status back once they're placed. The engine runs it in passes and rounds ([Workspace changes in passes](engine.md#workspace-changes-in-passes)).
+
+A newer switch or send, or deleting a workspace, takes over from a running one, and the windows end where the newest says. A display update waits for it instead ([When displays change](#when-displays-change)). A click doesn't stop a switch: the pressed window, and any window being dragged, is left where the user's hand is.
+
+Around that, the engine (`crates/engine/src/workspaces/switching.rs`) refuses a switch while workspaces are paused or when the target is already showing with every window in place, and holds it while displays are changing, until they settle or a send asked for after it takes over. Then it adds the focused window to the current workspace, learns the tabs of the apps the switch may move, one app at a time and only within the first pass's second, saves the new active workspace before anything moves (when that fails, nothing changes), takes selected windows along, focuses the window that last had focus in the target workspace, and updates shortcuts and overlays. A selected window with tabs goes along only when its app's tabs were read during the switch; otherwise it stays, still selected.
+
+Focus changes during a switch, or any other workspace change, wait until it's over to be looked at. A window Snappy hasn't met joins with its app's other windows, listed and added within half a second, so windows the app opened meanwhile join too; an app slower than that is carried on with the next time it has focus. Focusing a window Snappy knows lists its app only while that app's windows aren't all enrolled yet.
 
 ### Where hidden windows go
 
@@ -131,27 +138,41 @@ The platform pages have the details.
 
 ### Windows that come back by themselves
 
-Sometimes an app or the OS brings a hidden window back on screen. The engine (`workspaces/containment.rs`) hides it again at once, tries once more a second later, and only then tells the user, naming the workspace the window belongs to.
+Sometimes an app or the OS brings a hidden window back on screen. The engine (`workspaces/containment.rs`) hides it again at once, tries once more a second later, and only then tells the user, naming the workspace the window belongs to. While displays settle, moved windows are left to the display update.
+
+A window that moves while a workspace change runs is only marked to be looked at again, since Snappy's own moves are reported then too. A retry that comes due then waits the same way, so it can't hide a window the change leaves alone under the user's hand. The change visits such a window if it hasn't since the move, and otherwise the round a second after the change does, which also shows a window of the active workspace that an earlier hide hid late. After that last round, a window that moved is treated as one that moved with nothing running, unless the user has their hand on it.
+
+A window of the active workspace whose app doesn't answer when Snappy checks it for a late hide waits to be looked at again, so switching to its workspace again shows it.
 
 ### When displays change
 
-Displays tend to change in bursts, as when a laptop wakes up and finds its external monitor. The engine (`workspaces/events.rs`) waits until 350 ms pass without a change. Then it places every window for the displays as they are now, in one go. If that fails, it tries again after 750 ms, and after that hides the other workspaces' windows one at a time.
+Displays tend to change in bursts, as when a laptop wakes up and finds its external monitor. The engine (`workspaces/events.rs`) waits until 350 ms pass without a change, and if the displays aren't usable yet, tries again after 750 ms. A workspace change already running isn't stopped: it takes no step meanwhile, since a position it worked out for the old displays would land somewhere else on the new ones, then reads the window it was on again and carries on, and the update waits for it. So a switch or a send isn't lost; on GNOME, parking a window can add a desktop, which changes the work areas in the middle of a send.
+
+Then the update looks at every window for the displays as they are now, window by window and in passes, as a switch does. Hidden windows go to where the new displays park windows. Shown windows stay where the OS put them, since it places windows for new displays itself; one is pulled into a work area only when too little of its title bar is in one for the user to grab it. A window not yet looked at stays marked, so a switch that takes over finishes the job. A window that can't move, or that the user has their hand on, a drag the display change ended included, stays as it is to be looked at again by the next change; one of another workspace that won't hide goes to containment, which tries once more and tells the user.
+
+Before each step the update checks that the displays are still the ones it read. Once they aren't, it stops where it is, saves nothing it saw, and leaves the job to the update for the displays as they are now. That keeps a display that blinks out for a moment, as through a KVM switch, from scattering windows ([macOS](platforms/macos.md#workspaces)).
+
+The rule for shown windows is only that the user can still grab them: a stretch of its title bar 40 wide and half the bar's height inside a work area (points on macOS, pixels elsewhere; core `title_bar_reachable`). Snappy doesn't pull a shown window fully on screen, as it does a window it brings back from hiding, whose position it chose itself:
+
+- **A display unplugged.** The OS moves the windows that were on it onto the displays left; on macOS it always does. One it leaves where no display is has no reachable title bar, so Snappy pulls it into a work area, just far enough.
+- **A lower resolution.** A window that now runs off the right or bottom edge stays where it is while its title bar is in reach; the user can drag the rest back on screen.
+- **A display that blinks out.** Nothing moves while the display comes back: the windows the OS put back are reachable already. Pulling them fully onto the displays read halfway through would stack them in one corner of the display that returns.
 
 ### Other desktops, and losing control
 
 Workspaces belong to the OS's own desktop they started on, such as a macOS Space or a Windows virtual desktop. On any other, they pause. Each adapter tells the engine which desktop is showing.
 
-When Snappy stops being live, workspaces are suspended without moving anything, and resume when it's live again.
+When Snappy stops being live, workspaces are suspended without moving anything, and a change in progress stops. When it's live again, they resume, and every window is looked at again in passes.
 
 ### After a restart or a crash
 
-Quitting brings every hidden window back. Stopping for a restart, a crash, or a panic leaves the journal and the list of which window belongs where as they are. The next start puts each window back in its workspace without moving it (`workspaces/recovery.rs`).
+Quitting brings every hidden window back. Stopping for a restart, a crash, or a panic leaves the journal and the list of which window belongs where as they are. The next start puts each window back in its workspace without moving it (`workspaces/recovery.rs`). It finds each window by its recovery key first, and by where it was parked only for the entries left; an entry whose spots a hide may still reach is kept, under its own key, while its app runs.
 
 To recognize a window across a restart, Snappy combines three things: the process ID, the time that process started, and an ID for the window from the adapter. The start time is what keeps a reused process ID from matching the wrong window. Core's `workspace/relaunch.rs` decides what becomes of each window in the journal.
 
 ### Native tabs on macOS
 
-On macOS, each native tab is a window of its own. Workspaces treat a group of tabs as one window: they act on the tab that's showing and carry the hidden ones along. Before every workspace switch, and whenever focus changes in an app, the engine asks the adapter again which windows are tabs, so a tab that comes out of its group is on its own from then on. [macOS](platforms/macos.md#native-tabs) explains how Snappy learns which tabs belong together, and why it would rather miss a tab than take a window for one.
+On macOS, each native tab is a window of its own. Workspaces treat a group of tabs as one window: they act on the tab that's showing and carry the hidden ones along. Before every workspace switch, and whenever focus changes in an app, the engine asks the adapter again which windows are tabs, so a tab that comes out of its group is on its own from then on. When an app doesn't answer in time, what Snappy knew of its tabs stays. [macOS](platforms/macos.md#native-tabs) explains how Snappy learns which tabs belong together, and why it would rather miss a tab than take a window for one.
 
 ## The Snappy key
 

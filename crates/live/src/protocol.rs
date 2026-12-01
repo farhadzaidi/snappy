@@ -43,10 +43,22 @@ pub enum Request {
         id: String,
         on: bool,
     },
+    /// Minimize the window, or restore it.
+    Minimize {
+        id: String,
+        on: bool,
+    },
     /// Enter or leave the system's full screen.
     FullScreen {
         id: String,
         on: bool,
+    },
+    /// Make the fixture's main thread wait `wait_ms` before each turn of its event loop, as
+    /// a starved app's waits for the CPU, so it answers each request, Accessibility's
+    /// included, about that late; 0 lets it run normally again. Only macOS asks an app's main
+    /// thread for its windows' frames.
+    Starve {
+        wait_ms: u64,
     },
     /// Which window has keyboard focus, if one of the fixture's does.
     Focused,

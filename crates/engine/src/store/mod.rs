@@ -9,6 +9,7 @@ mod state_files;
 #[cfg(test)]
 mod test_dirs;
 
+pub use atomic_write::Durability;
 pub use logs::{append_log, write_log};
 pub use paths::Paths;
 pub use settings_file::SettingsStore;

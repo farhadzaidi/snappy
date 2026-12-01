@@ -19,6 +19,8 @@ The code is in `src/managed/`.
 
 **Frames.** The frame Snappy works with is the one people see, which Windows calls the extended frame. Windows also gives most windows invisible borders for resizing, so writes add those back.
 
+**Minimized windows** sit far off screen, at (-32000, -32000) at 100% scale, with only their title bar, so Snappy reports the frame one comes back with: the normal rectangle of its placement, moved from the work area's coordinates to the screen's (`src/managed/minimized.rs`). Moving or resizing a minimized window changes that rectangle and leaves it minimized. A window minimized while maximized comes back maximized, but reports that rectangle too, which is where it goes when it's restored from maximized.
+
 **Writes** are asynchronous, so a hung window can't block the engine. Snappy then waits briefly for the window to change. A maximized window is restored first.
 
 **Reads** never send the window a message, so a hung app can't make them wait.

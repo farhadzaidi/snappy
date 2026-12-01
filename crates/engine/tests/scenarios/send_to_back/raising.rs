@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use snappy_core::geometry::Rect;
 use snappy_engine::LogEvent;
-use snappy_fake::{FakePlatform, FakeWindow};
+use snappy_fake::{Answering, FakePlatform, FakeWindow};
 use snappy_platform::{PlatformEvent, WindowId};
 use tokio::time::Instant;
 
@@ -56,7 +56,7 @@ fn a_window_that_cant_be_raised_is_left_out_and_the_others_go_on() {
     scenario(|| async {
         let name = "send-to-back-raise-refused";
         let mut fake = three_cascaded();
-        fake.windows.get_mut(&WindowId(3)).unwrap().hung = true;
+        fake.windows.get_mut(&WindowId(3)).unwrap().answering = Answering::Hung;
         let engine = logging_engine(name, fake);
         press(&engine).await;
         assert_eq!(raised_windows(&engine), [3]);
@@ -246,7 +246,7 @@ fn an_app_whose_window_cant_be_raised_is_left_out_with_all_its_windows() {
             "com.example.terminal",
         ]);
         for id in [3, 4] {
-            fake.windows.get_mut(&WindowId(id)).unwrap().hung = true;
+            fake.windows.get_mut(&WindowId(id)).unwrap().answering = Answering::Hung;
         }
         let engine = logging_engine(name, fake);
         press(&engine).await;

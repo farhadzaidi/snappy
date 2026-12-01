@@ -10,9 +10,10 @@ Some rules have to act along the way. Settling a window, for example, means writ
 
 - `BoundsBackend` and `Clock`, in `placement/bounds.rs`, read and write one window's frame and wait.
 - `WindowOps`, in `placement/operations.rs`, lets snaps, swaps, and undo act on windows.
-- `WorkspaceIo`, in `workspace/session.rs`, lets workspace changes move windows and save their records.
 
-In the daemon, the engine implements them on top of the adapter. In tests, scripted windows and an instant clock do. That's what lets every rule be tested in milliseconds, with no desktop.
+Workspaces go the other way: core decides one window at a time from what the engine read (`workspace/placing.rs`), and the engine carries each decision out (`workspaces/visiting.rs`), so a change can stop between any two windows.
+
+In the daemon, the engine implements the traits on top of the adapter. In tests, scripted windows and an instant clock do. That's what lets every rule be tested in milliseconds, with no desktop.
 
 The same code also runs in the app as WebAssembly, so the daemon and Snappy's window always agree.
 
@@ -64,14 +65,29 @@ While Snappy isn't live, it watches no clicks and registers no shortcuts except 
 
 ## Every move waits in one queue
 
-Snaps, swaps, undo and redo, placing selected windows, switching workspaces, sending windows to another workspace, and sending a window to the back and putting it back all move windows or change their stacking. All of them go through one queue, in `crates/engine/src/ops.rs`, so they never fight over a window.
+Snaps, swaps, undo and redo, placing selected windows, switching workspaces, sending windows to another workspace, and sending a window to the back and putting it back all move windows or change their stacking. All of them go through one queue, in `crates/engine/src/ops/queue.rs`, so they never fight over a window.
 
-The queue follows four rules:
+The queue follows five rules:
 
 - **One at a time.** Operations never overlap.
 - **The newest wins.** A new operation cancels the one in progress and waits for it to stop. The operation checks for cancellation before every read and write, so it stops within a step. Presses of send to back are the exception among themselves: a press while one is under way waits its turn, so quick presses each count, and so does putting back a window held back.
-- **The user's hand wins.** A mouse press on any window cancels the operation in progress.
-- **Hands off what the user grabbed.** A window pressed during an operation is marked as the user's. If the operation fails and puts windows back, it leaves that one alone.
+- **A workspace change finishes first.** Only a newer workspace change, workspaces stopping, or quitting cancels one. Anything else leaves it running: a snap, an undo, or a drop waits for it, and a press, a settings change, or the system going to sleep doesn't stop it. It was asked for first, it's soon over, and stopped halfway it would leave windows of a workspace that isn't showing on screen. A move that waited for a switch away from its window's workspace leaves that window hidden.
+- **The user's hand wins.** A mouse press on any window cancels the operation in progress, unless it's a workspace change. A workspace change is desktop-wide, not a move of the window under the hand, so a press leaves it running and only claims the pressed window.
+- **Hands off what the user grabbed.** A window pressed during an operation is marked as the user's. If the operation fails and puts windows back, it leaves that one alone, and a workspace change doesn't move it, nor a window being dragged.
+
+## Workspace changes in passes
+
+Workspace changes (`workspaces/rounds.rs`) hand control back between steps, so the engine handles inputs and events while one runs; each step asks an app at most one thing. A change visits the windows that are out of step in **passes** of about a second each (`SWITCH_BUDGET_SECONDS`). A pass starts no new visit once its time is up, though a visit already started finishes, and it remembers the apps that didn't answer, so an app is waited for at most once a pass. A switch reports after its first pass; later passes, each with fresh time, carry on until every window was visited once. Those passes make a **round**.
+
+A change also stops when workspaces stop, are suspended or paused, or a new session starts. A change of displays doesn't stop it: while displays settle it takes no step, then reads the window it was on again, and the display update that follows waits for it rather than cancel it, since what a switch or a send was asked to do lives only in that change.
+
+What a round leaves for a reason worth retrying, and windows reported moved after it visited them, get one more round a second later (`CATCH_UP_DELAY_SECONDS`). That round waits for an operation running then rather than cancel it, and is skipped for a newer workspace change, which visits whatever is out of step itself. What's still left after it is reported.
+
+## Input that waited too long
+
+Input waits while the engine is busy, each event keeping the time it reached the daemon. A press that waited more than a second and a half (`STALE_INPUT` in `stale_input.rs`) is dropped rather than acted on, since a backlog replayed long after it was made does things the user no longer wants, all at once. That covers mouse presses and drags, and the shortcuts that move or restack windows or change workspaces. Releases, modifier changes, Caps Lock, focus and selection shortcuts, and every other event are always handled.
+
+A dropped press still ends what a handled one would have: a drag whose release went unheard, or a press of send to back whose release is still to come, so that late release can't make an old press a hold. A dropped shortcut still counts as another key while Caps Lock is down. The debug log records each one as `inputDropped`, with how long it waited, and a dropped shortcut tells the user once a stall to press it again. A dropped click says nothing: the click itself reached the app.
 
 ## Why moves "settle"
 

@@ -4,6 +4,7 @@
 
 use std::ffi::c_void;
 
+use snappy_core::error::WindowError;
 use snappy_core::geometry::Rect;
 use snappy_platform::{RecoveryKey, WindowInfo};
 use windows::Win32::Foundation::{HWND, RECT};
@@ -14,12 +15,13 @@ use windows::Win32::Graphics::Gdi::{
 use windows::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled;
 use windows::Win32::UI::WindowsAndMessaging::{
     GA_ROOT, GW_ENABLEDPOPUP, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor, GetWindow, GetWindowLongW,
-    GetWindowRect, GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, WS_CAPTION,
-    WS_EX_TOOLWINDOW, WS_THICKFRAME,
+    GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, IsZoomed, WS_CAPTION, WS_EX_TOOLWINDOW,
+    WS_THICKFRAME,
 };
 
 use super::eligibility::WindowFacts;
 use super::identity::{Minted, Owner};
+use super::minimized::Minimized;
 use super::process;
 use crate::shared::{ProcessFacts, Shared, lock};
 
@@ -49,6 +51,10 @@ pub struct Record {
     pub facts: WindowFacts,
     /// The visible frame.
     pub frame: Rect,
+    /// Where it comes back, when it's minimized; an error when that couldn't be read, so
+    /// moving it or reading its frame by ID fails rather than use the frame it has while
+    /// minimized, which is off screen. Listings still give that frame.
+    pub minimized: Option<Result<Minimized, WindowError>>,
     pub process: ProcessFacts,
 }
 
@@ -67,8 +73,18 @@ pub fn window_rect(hwnd: HWND) -> Option<Rect> {
     Some(rect(bounds))
 }
 
-/// The frame users see: the DWM extended frame bounds, else the window rectangle.
+/// The frame users see. A minimized window's is the one it comes back with.
 pub fn visible_frame(hwnd: HWND) -> Option<Rect> {
+    if Minimized::is(hwnd) {
+        Minimized::read(hwnd).ok().map(|minimized| minimized.frame())
+    } else {
+        extended_frame(hwnd)
+    }
+}
+
+/// The DWM extended frame bounds, else the window rectangle: the frame users see, unless
+/// the window is minimized.
+pub fn extended_frame(hwnd: HWND) -> Option<Rect> {
     let mut bounds = RECT::default();
     // SAFETY: the buffer is a RECT, as the attribute requires.
     let read = unsafe {
@@ -138,12 +154,11 @@ pub fn read(hwnd: HWND, shared: &Shared) -> Option<Record> {
         )
     };
     // SAFETY: plain queries.
-    let (visible, minimized, maximized) = unsafe {
-        (
-            IsWindowVisible(hwnd).as_bool(),
-            IsIconic(hwnd).as_bool(),
-            IsZoomed(hwnd).as_bool(),
-        )
+    let (visible, maximized) = unsafe { (IsWindowVisible(hwnd).as_bool(), IsZoomed(hwnd).as_bool()) };
+    let minimized = Minimized::is(hwnd).then(|| Minimized::read(hwnd));
+    let frame = match &minimized {
+        Some(Ok(minimized)) => minimized.frame(),
+        Some(Err(_)) | None => extended_frame(hwnd)?,
     };
     let facts = WindowFacts {
         visible,
@@ -154,7 +169,7 @@ pub fn read(hwnd: HWND, shared: &Shared) -> Option<Record> {
         tool_window: extended & WS_EX_TOOLWINDOW.0 != 0,
         covers_monitor: covers_monitor(hwnd),
         elevated: process.elevated,
-        minimized,
+        minimized: minimized.is_some(),
         maximized,
         has_modal_popup: has_modal_popup(hwnd),
     };
@@ -162,7 +177,8 @@ pub fn read(hwnd: HWND, shared: &Shared) -> Option<Record> {
         hwnd,
         owner,
         facts,
-        frame: visible_frame(hwnd)?,
+        frame,
+        minimized,
         process,
     })
 }

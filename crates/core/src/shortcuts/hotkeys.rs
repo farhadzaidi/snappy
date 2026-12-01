@@ -75,6 +75,30 @@ impl HotKeyAction {
         matches!(self, HotKeyAction::SendToBack)
     }
 
+    /// Whether the action moves or restacks windows or changes workspaces: what a press acted
+    /// on long after it was made must not do.
+    pub fn acts_on_windows(&self) -> bool {
+        match self {
+            HotKeyAction::PreviousWorkspace
+            | HotKeyAction::NextWorkspace
+            | HotKeyAction::SendToPreviousWorkspace
+            | HotKeyAction::SendToNextWorkspace
+            | HotKeyAction::SwitchWorkspace(_)
+            | HotKeyAction::SendToWorkspace(_)
+            | HotKeyAction::SendAndSwitch(_)
+            | HotKeyAction::MoveWindow(_)
+            | HotKeyAction::NearestEmptyZone
+            | HotKeyAction::SendToBack
+            | HotKeyAction::Zone
+            | HotKeyAction::UndoMove
+            | HotKeyAction::RedoMove => true,
+            HotKeyAction::FocusWindow(_)
+            | HotKeyAction::SelectWindow
+            | HotKeyAction::ClearSelection
+            | HotKeyAction::SelectLayout(_) => false,
+        }
+    }
+
     /// The workspace an action is for, by ID.
     pub fn workspace(&self) -> Option<&str> {
         match self {
@@ -180,6 +204,30 @@ mod tests {
     use super::*;
     use crate::keys::{Modifier, SnappyKey};
     use crate::shortcuts::test_support::*;
+
+    #[test]
+    fn only_focus_selection_and_layout_shortcuts_leave_windows_where_they_are() {
+        let still: Vec<&str> = ShortcutId::global()
+            .map(|id| HotKeyAction::of(&id))
+            .chain([HotKeyAction::SelectLayout("halves".to_owned())])
+            .filter(|action| !action.acts_on_windows())
+            .map(|action| action.name())
+            .collect();
+        assert_eq!(
+            still,
+            [
+                "focusUp",
+                "focusLeft",
+                "focusDown",
+                "focusRight",
+                "selectWindow",
+                "clearSelection",
+                "selectLayout"
+            ]
+        );
+        assert!(HotKeyAction::SwitchWorkspace("workspace-2".to_owned()).acts_on_windows());
+        assert!(HotKeyAction::Zone.acts_on_windows());
+    }
 
     #[test]
     fn every_action_has_a_camel_case_name_of_its_own() {

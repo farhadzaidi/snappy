@@ -4,7 +4,7 @@
 use super::parking::{ParkingPolicy, is_parked, same_size, sits_at};
 use crate::geometry::{Point, Rect, Size};
 
-/// A window the journal lists as parked.
+/// A window the journal lists: one last seen hidden, or one a hide was sent to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Journaled<'a> {
     pub workspace: &'a str,
@@ -12,22 +12,31 @@ pub struct Journaled<'a> {
     pub workspace_exists: bool,
     /// The window's size, which parking never changes.
     pub size: Size,
-    pub parked: Point,
-    /// Where it was parked before, while it was moving to a new parking spot.
+    /// Where it was last seen hidden.
+    pub parked: Option<Point>,
+    /// Where it was parked before; read from older journals, never written.
     pub prior_parked: Option<Point>,
+    /// Every spot a hide was sent to, which a queued hide may still reach.
+    pub pending: &'a [Point],
 }
 
 impl Journaled<'_> {
-    /// Whether a window at `frame` is at one of the spots this window was parked at.
+    /// Whether a window at `frame` is at one of the spots this window was seen parked at.
     pub fn at_parked_spot(&self, frame: Rect) -> bool {
-        [Some(self.parked), self.prior_parked]
+        [self.parked, self.prior_parked]
             .into_iter()
             .flatten()
             .any(|spot| sits_at(frame, spot))
     }
 
+    /// Whether a window at `frame` is at a spot a hide was sent it to.
+    fn at_pending_spot(&self, frame: Rect) -> bool {
+        self.pending.iter().any(|spot| sits_at(frame, *spot))
+    }
+
     /// Whether a window of the same process at `frame` can be this one when its token
-    /// changed: the same size, at one of its parked spots.
+    /// changed: the same size, at one of the spots it was seen parked at. A pending spot is
+    /// only where a hide went, too weak to tell one window from another.
     pub fn found_at(&self, frame: Rect) -> bool {
         same_size(frame.size(), self.size) && self.at_parked_spot(frame)
     }
@@ -52,6 +61,9 @@ pub enum Relaunch {
     ComesBack,
     /// Somewhere else; the user or its app has moved it, so leave it alone.
     LeftAlone,
+    /// Somewhere else, but a hide sent to it may still land: leave it alone and keep its
+    /// entry while its process runs.
+    Pending,
 }
 
 /// Decide for one journaled window. `active` is the workspace showing now, or `None` when
@@ -68,13 +80,16 @@ pub fn relaunch(
     if inactive && found.movable && (hidden_now || found.minimized) {
         return Relaunch::StaysParked;
     }
+    // A pending spot that's an ordinary position now doesn't make a window there hidden.
     let at_parked_spot = if policy.moves_windows() {
-        journaled.at_parked_spot(found.frame)
+        journaled.at_parked_spot(found.frame) || (hidden_now && journaled.at_pending_spot(found.frame))
     } else {
         found.on_parking_desktop
     };
     if at_parked_spot {
         Relaunch::ComesBack
+    } else if !journaled.pending.is_empty() {
+        Relaunch::Pending
     } else {
         Relaunch::LeftAlone
     }
@@ -97,8 +112,9 @@ mod tests {
             workspace,
             workspace_exists: true,
             size: HOME.size(),
-            parked: parked_spot(),
+            parked: Some(parked_spot()),
             prior_parked: None,
+            pending: &[],
         }
     }
 
@@ -190,7 +206,7 @@ mod tests {
     #[test]
     fn desktop_parking_asks_the_platform_where_the_window_is() {
         let entry = Journaled {
-            parked: HOME.origin(),
+            parked: Some(HOME.origin()),
             ..journaled("two")
         };
         let on_desktop = Found {
@@ -208,6 +224,39 @@ mod tests {
     }
 
     #[test]
+    fn a_window_a_hide_may_still_reach_keeps_its_entry_wherever_it_is() {
+        let pending = [parked_spot()];
+        let entry = Journaled {
+            parked: None,
+            pending: &pending,
+            ..journaled("one")
+        };
+        assert_eq!(
+            decide(&entry, &found_at(HOME.origin()), Some("one")),
+            Relaunch::Pending
+        );
+        assert_eq!(
+            decide(&entry, &found_at(parked_spot()), Some("one")),
+            Relaunch::ComesBack,
+            "the hide landed"
+        );
+    }
+
+    #[test]
+    fn a_pending_spot_that_is_an_ordinary_position_now_doesnt_bring_a_window_back() {
+        let old_spot = [HOME.origin()];
+        let entry = Journaled {
+            parked: None,
+            pending: &old_spot,
+            ..journaled("one")
+        };
+        assert_eq!(
+            decide(&entry, &found_at(HOME.origin()), Some("one")),
+            Relaunch::Pending
+        );
+    }
+
+    #[test]
     fn a_window_whose_token_changed_is_found_only_at_its_size_and_a_parked_spot() {
         let prior = Point::new(10.0, 20.0);
         let entry = Journaled {
@@ -221,6 +270,16 @@ mod tests {
             "the spot it was moving from"
         );
         assert!(!entry.found_at(HOME.with_origin(Point::new(spot.x + 5.0, spot.y))));
+        let pending = [Point::new(-900.0, 0.0)];
+        let by_pending = Journaled {
+            parked: None,
+            pending: &pending,
+            ..journaled("two")
+        };
+        assert!(
+            !by_pending.found_at(HOME.with_origin(pending[0])),
+            "a pending spot alone"
+        );
         assert!(!entry.found_at(Rect::from_origin_size(spot, Size::new(500.0, 600.0))));
     }
 }

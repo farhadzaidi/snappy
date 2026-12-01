@@ -1,5 +1,7 @@
 //! Listing windows: visible ones, every one, and the ones filling zones at a swap drop.
 
+use std::time::Duration;
+
 use snappy_core::error::WindowError;
 use snappy_core::geometry::Rect;
 use snappy_platform::WindowInfo;
@@ -13,9 +15,10 @@ use super::operations::has_sheet;
 use super::registry;
 use super::server;
 use super::stack_order::stacking_positions;
-use super::tracked::{Windows, window_facts};
+use super::time_limit::TimeLimit;
+use super::tracked::{Windows, answered_minimized, answered_window_facts, gone};
 use crate::apps;
-use crate::ax::{self, AxElement, names};
+use crate::ax::{self, AxElement, AxError, answered, names};
 use crate::messages::{
     SWAP_LIST_UNREADABLE, SWAP_NEEDS_PERMISSION, SWAP_NOT_RESPONDING, SWAP_UNSUPPORTED_OCCUPANT, unavailable,
 };
@@ -32,16 +35,32 @@ impl Windows {
             return Vec::new();
         }
         let rows = server::on_screen_windows().unwrap_or_default();
-        let mut windows: Vec<(usize, WindowInfo)> = apps::all_running()
-            .into_iter()
-            .filter(|app| has_on_screen_window(apps::pid(app), &rows))
-            .map(|app| apps::facts(&app))
-            .filter(|facts| facts.is_supported() && !facts.hidden)
-            .filter(|facts| only.is_none_or(|only| facts.identifier == only))
-            .flat_map(|facts| self.visible_windows_of(&facts, &rows))
+        // An app that doesn't answer lists no windows here.
+        let mut windows: Vec<(usize, WindowInfo)> = shown_apps(only, &rows)
+            .flat_map(|facts| {
+                self.visible_windows_of(&facts, &rows, &TimeLimit::NONE)
+                    .unwrap_or_default()
+            })
             .collect();
         windows.sort_by_key(|(position, _)| *position);
         windows.into_iter().map(|(_, window)| window).collect()
+    }
+
+    /// `app`'s windows as `visible_windows` lists them, within about `limit`. An app that
+    /// doesn't answer, or takes longer, is reported as not responding, never as having no
+    /// windows, so it's asked again later.
+    pub fn app_windows(&self, app: &str, limit: Duration) -> Result<Vec<WindowInfo>, WindowError> {
+        if !ax::is_trusted() {
+            return Ok(Vec::new());
+        }
+        let limit = TimeLimit::starting_now(limit);
+        let rows = server::on_screen_windows().unwrap_or_default();
+        let mut windows = Vec::new();
+        for facts in shown_apps(Some(app), &rows) {
+            windows.extend(self.visible_windows_of(&facts, &rows, &limit).map_err(gone)?);
+        }
+        windows.sort_by_key(|(position, _)| *position);
+        Ok(windows.into_iter().map(|(_, window)| window).collect())
     }
 
     /// Eligible, unminimized windows that the window server shows on screen, each with where
@@ -51,16 +70,30 @@ impl Windows {
     /// with one frame take that frame's rows in this order, and each window kept is known by
     /// its row's number from then on. Each question is a round trip to the app, so the frame,
     /// which rules out the windows on other Spaces, is asked first.
-    fn visible_windows_of(&self, facts: &AppFacts, rows: &[ServerWindow]) -> Vec<(usize, WindowInfo)> {
+    /// A timeout in any read, or `limit` passing, is an error, so a window is never left
+    /// out only because its app was slow to answer.
+    fn visible_windows_of(
+        &self,
+        facts: &AppFacts,
+        rows: &[ServerWindow],
+        limit: &TimeLimit,
+    ) -> Result<Vec<(usize, WindowInfo)>, AxError> {
         let Some(application) = AxElement::application(facts.pid, AX_ENUMERATION_TIMEOUT) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
-        let candidates: Vec<(AxElement, Rect)> = app_windows(&application, AX_ENUMERATION_TIMEOUT)
-            .into_iter()
-            .filter_map(|window| window.frame().ok().map(|frame| (window, frame)))
-            .filter(|(_, frame)| is_on_screen(*frame, facts.pid, rows))
-            .filter(|(window, _)| window_facts(window).check().is_ok() && !is_minimized(window))
-            .collect();
+        let mut candidates: Vec<(AxElement, Rect)> = Vec::new();
+        for window in listed_windows(&application)? {
+            limit.check()?;
+            let Some(frame) = answered(window.frame())? else {
+                continue;
+            };
+            if is_on_screen(frame, facts.pid, rows)
+                && answered_window_facts(&window)?.check().is_ok()
+                && !answered_minimized(&window)?
+            {
+                candidates.push((window, frame));
+            }
+        }
         let focused = application.element_attribute(names::FOCUSED_WINDOW);
         let focused =
             focused.and_then(|focused| candidates.iter().position(|(window, _)| *window == focused));
@@ -72,7 +105,8 @@ impl Windows {
             .map(|(candidate, _)| candidate)
             .collect();
         let kept_frames: Vec<Rect> = kept.iter().map(|(_, frame)| *frame).collect();
-        kept.iter()
+        Ok(kept
+            .iter()
             .zip(stacking_positions(&kept_frames, facts.pid, rows))
             .map(|((window, frame), position)| {
                 let info = self.describe(window, *frame, facts);
@@ -81,7 +115,7 @@ impl Windows {
                 }
                 (position, info)
             })
-            .collect()
+            .collect())
     }
 
     /// Every managed window, including minimized, hidden, and parked ones. Journal
@@ -95,7 +129,7 @@ impl Windows {
                 let Some(application) = AxElement::application(facts.pid, AX_RECOVERY_TIMEOUT) else {
                     return Vec::new();
                 };
-                app_windows(&application, AX_RECOVERY_TIMEOUT)
+                listed_or_none(&application, AX_RECOVERY_TIMEOUT)
                     .into_iter()
                     .filter_map(|window| self.info(&window, &facts).ok())
                     .collect()
@@ -127,21 +161,31 @@ impl Windows {
         let application = AxElement::application(facts.pid, AX_ENUMERATION_TIMEOUT)
             .ok_or_else(|| unavailable(SWAP_NOT_RESPONDING))?;
         let windows = application
-            .elements_attribute(names::WINDOWS)
+            .elements_attribute(names::WINDOWS, AX_ENUMERATION_TIMEOUT)
             .map_err(|_| unavailable(SWAP_NOT_RESPONDING))?;
         let candidates: Vec<SwapCandidate> = windows
             .iter()
-            .map(|window| {
-                window.set_timeout(AX_ENUMERATION_TIMEOUT);
-                swap_candidate(window, frames)
-            })
-            .collect();
+            .map(|window| swap_candidate(window, frames))
+            .collect::<Result<_, _>>()
+            .map_err(|_| unavailable(SWAP_NOT_RESPONDING))?;
         let matched = match_occupants(frames, &candidates)?;
         Ok(matched
             .into_iter()
             .filter_map(|index| Some(self.describe(&windows[index], candidates[index].frame?, facts)))
             .collect())
     }
+}
+
+/// Running apps, optionally only `only`, that Snappy may manage and that show a window in
+/// the window server's list `rows`. Most running apps show none here, and each one asked is
+/// a round trip.
+fn shown_apps<'a>(only: Option<&'a str>, rows: &'a [ServerWindow]) -> impl Iterator<Item = AppFacts> + 'a {
+    apps::all_running()
+        .into_iter()
+        .filter(|app| has_on_screen_window(apps::pid(app), rows))
+        .map(|app| apps::facts(&app))
+        .filter(|facts| facts.is_supported() && !facts.hidden)
+        .filter(move |facts| only.is_none_or(|only| facts.identifier == only))
 }
 
 /// Running apps whose windows Snappy may manage.
@@ -153,26 +197,35 @@ fn managed_apps() -> impl Iterator<Item = AppFacts> {
 }
 
 /// An app's windows, each set to answer within `timeout`. Unresponsive apps list none.
-pub(super) fn app_windows(application: &AxElement, timeout: f32) -> Vec<AxElement> {
-    let windows = application.elements_attribute(names::WINDOWS).unwrap_or_default();
-    for window in &windows {
-        window.set_timeout(timeout);
-    }
-    windows
+fn listed_or_none(application: &AxElement, timeout: f32) -> Vec<AxElement> {
+    application
+        .elements_attribute(names::WINDOWS, timeout)
+        .unwrap_or_default()
 }
 
-pub(super) fn is_minimized(window: &AxElement) -> bool {
-    window.bool_attribute(names::MINIMIZED).unwrap_or(false)
+/// The app's windows. A timeout is an error, never "no windows", which would make every
+/// window Snappy knows look like a hidden tab, or an app Snappy hasn't met look like one
+/// with no windows.
+pub(super) fn listed_windows(application: &AxElement) -> Result<Vec<AxElement>, AxError> {
+    Ok(answered(application.elements_attribute(names::WINDOWS, AX_ENUMERATION_TIMEOUT))?.unwrap_or_default())
 }
 
 /// Reads a window's frame, and its swappability only when the frame matches one of
-/// `frames`, since the others are never consulted.
-fn swap_candidate(window: &AxElement, frames: &[Rect]) -> SwapCandidate {
-    let frame = window.frame().ok();
+/// `frames`, since the others are never consulted. A timeout in any read is an error, never
+/// read as an answer.
+fn swap_candidate(window: &AxElement, frames: &[Rect]) -> Result<SwapCandidate, AxError> {
+    let frame = answered(window.frame())?;
     let relevant = frame.is_some_and(|frame| frames.iter().any(|server| same_frame(frame, *server)));
-    SwapCandidate {
-        frame,
-        minimized: relevant && is_minimized(window),
-        movable: !relevant || (window_facts(window).check().is_ok() && !has_sheet(window)),
+    if !relevant {
+        return Ok(SwapCandidate {
+            frame,
+            minimized: false,
+            movable: true,
+        });
     }
+    Ok(SwapCandidate {
+        frame,
+        minimized: answered_minimized(window)?,
+        movable: answered_window_facts(window)?.check().is_ok() && !has_sheet(window)?,
+    })
 }

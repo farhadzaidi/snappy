@@ -3,15 +3,13 @@
 
 use std::time::Duration;
 
-use snappy_core::geometry::Point;
-use snappy_core::workspace::{ParkingPolicy, parking_origin};
 use snappy_engine::{Engine, LogEvent};
 use snappy_fake::FakePlatform;
 use snappy_platform::{PlatformEvent, WindowId};
 
 use crate::support::{
-    RIGHT_ZONE, active, enable_workspaces, event, frame_of, frozen, is_parked, live_engine, logged, scenario,
-    send_to, settle, side_display, switch_to, two_zoned_windows,
+    RIGHT_ZONE, active, edit_window, enable_workspaces, event, frame_of, frozen, is_parked, live_engine,
+    logged, parking_spot, scenario, send_to, settle, side_display, switch_to, two_zoned_windows,
 };
 
 /// Workspaces on, with window 2 sent to workspace 2 and window 1 focused, and the debug log
@@ -30,7 +28,7 @@ async fn window_two_parked(name: &str) -> Engine<FakePlatform> {
 
 /// The system shows window 2 again and, while it rearranges displays, ignores moves.
 fn shown_by_the_system(engine: &Engine<FakePlatform>) {
-    engine.with_platform(|p| p.windows.get_mut(&WindowId(2)).unwrap().frame = RIGHT_ZONE);
+    edit_window(engine, 2, |window| window.frame = RIGHT_ZONE);
     frozen(engine, 2, true);
     event(engine, PlatformEvent::WindowMoved(WindowId(2)));
 }
@@ -47,12 +45,6 @@ fn side_display_connects(engine: &Engine<FakePlatform>) {
 async fn settle_and_retry(engine: &Engine<FakePlatform>) {
     settle(engine).await;
     settle(engine).await;
-}
-
-/// Where window 2 parks with the main and side displays.
-fn parked_with_both_displays(engine: &Engine<FakePlatform>) -> Point {
-    let frames: Vec<_> = engine.with_platform(|p| p.displays.iter().map(|display| display.frame).collect());
-    parking_origin(ParkingPolicy::CornerSliver, frame_of(engine, 2), &frames).unwrap()
 }
 
 /// The warnings the engine posted for the user, oldest first.
@@ -95,7 +87,10 @@ fn a_window_shown_while_displays_change_is_parked_again_once_they_settle_without
 
         frozen(&engine, 2, false);
         settle(&engine).await;
-        assert_eq!(frame_of(&engine, 2).origin(), parked_with_both_displays(&engine));
+        assert_eq!(
+            frame_of(&engine, 2).origin(),
+            parking_spot(&engine, frame_of(&engine, 2))
+        );
         assert_eq!(warnings(name), Vec::<String>::new());
         assert_eq!(
             outcomes(name),
@@ -119,7 +114,10 @@ fn a_wake_with_displays_coming_back_in_steps_never_warns_and_ends_with_windows_p
         frozen(&engine, 2, false);
         settle(&engine).await;
 
-        assert_eq!(frame_of(&engine, 2).origin(), parked_with_both_displays(&engine));
+        assert_eq!(
+            frame_of(&engine, 2).origin(),
+            parking_spot(&engine, frame_of(&engine, 2))
+        );
         assert_eq!(warnings(name), Vec::<String>::new());
         assert_eq!(active(&engine), "workspace-1");
         assert_eq!(outcomes(name), [], "nothing was tried while displays settled");
@@ -160,10 +158,9 @@ fn a_window_that_wont_stay_hidden_after_displays_settle_is_reported_once_with_wh
             engine.status().unwrap().is_error,
             "it stays until it no longer holds"
         );
-        assert_eq!(
-            outcomes(name),
-            [(1, "retrying".to_owned()), (2, "stillShowing".to_owned())]
-        );
+        // The display update was the first try, and left it; containment tried once more.
+        assert_eq!(logged(name, LogEvent::DisplaysUpdated).last().unwrap()["left"], 1);
+        assert_eq!(outcomes(name), [(2, "stillShowing".to_owned())]);
         let records = logged(name, LogEvent::Containment);
         assert!(
             records
@@ -172,8 +169,8 @@ fn a_window_that_wont_stay_hidden_after_displays_settle_is_reported_once_with_wh
         );
         assert_eq!(
             logged(name, LogEvent::DisplaysUpdated).len(),
-            2,
-            "the update and its retry"
+            1,
+            "one window refusing doesn't fail the update"
         );
     });
 }
@@ -199,7 +196,10 @@ fn switching_there_and_back_hides_the_window_and_takes_the_notice_back() {
 
         event(&engine, PlatformEvent::HotKey(switch_to(&engine, 1)));
         settle(&engine).await;
-        assert_eq!(frame_of(&engine, 2).origin(), parked_with_both_displays(&engine));
+        assert_eq!(
+            frame_of(&engine, 2).origin(),
+            parking_spot(&engine, frame_of(&engine, 2))
+        );
         assert_eq!(warnings(name).len(), 1);
     });
 }

@@ -61,6 +61,8 @@ fn reply(reply: &Reply) {
 #[derive(Default)]
 struct Fixture {
     windows: HashMap<String, Rc<Window>>,
+    /// While set, the main thread waits before each turn of its event loop.
+    starving: Option<starving::Starving>,
     #[cfg(target_os = "linux")]
     paint: paint::Painter,
 }
@@ -138,6 +140,10 @@ impl Fixture {
                 window.focus_window();
                 Reply::frame(outer_frame(window))
             }),
+            Request::Minimize { id, on } => self.with_window(&id, |window| {
+                window.set_minimized(on);
+                Reply::frame(outer_frame(window))
+            }),
             Request::FullScreen { id, on } => self.with_window(&id, |window| {
                 window.set_fullscreen(on.then_some(Fullscreen::Borderless(None)));
                 Reply::frame(outer_frame(window))
@@ -150,6 +156,19 @@ impl Fixture {
                 }
                 None => Reply::error(format!("no window {id}")),
             },
+            Request::Starve { wait_ms } => {
+                self.starving = None;
+                if wait_ms == 0 {
+                    return Reply::default();
+                }
+                match starving::Starving::start(wait_ms) {
+                    Ok(starving) => {
+                        self.starving = Some(starving);
+                        Reply::default()
+                    }
+                    Err(error) => Reply::error(error),
+                }
+            }
             Request::Focused => Reply {
                 focused: self
                     .windows
@@ -265,6 +284,76 @@ mod spaces {
             }
         }
         Ok(())
+    }
+}
+
+/// A main thread starved of CPU, played by an observer that makes every turn of the run loop
+/// wait first. A turn handles at most one message, so each request an app answers in turn,
+/// as Accessibility's are, waits that long, while the app does nothing in between.
+#[cfg(target_os = "macos")]
+mod starving {
+    use std::ffi::c_void;
+    use std::time::Duration;
+
+    use objc2_core_foundation::{
+        CFRetained, CFRunLoop, CFRunLoopActivity, CFRunLoopObserver, CFRunLoopObserverContext,
+        kCFRunLoopCommonModes,
+    };
+
+    pub struct Starving(CFRetained<CFRunLoopObserver>);
+
+    impl Starving {
+        /// Make each turn of the main run loop wait `wait_ms` before it handles anything.
+        pub fn start(wait_ms: u64) -> Result<Self, String> {
+            let run_loop = CFRunLoop::main().ok_or("no main run loop")?;
+            // The wait travels as the observer's context pointer, so nothing needs freeing.
+            let mut context = CFRunLoopObserverContext {
+                version: 0,
+                info: wait_ms as usize as *mut c_void,
+                retain: None,
+                release: None,
+                copyDescription: None,
+            };
+            // SAFETY: the callout matches CFRunLoopObserverCallBack, and the context, which
+            // CoreFoundation copies, holds no pointer it would retain or release.
+            let observer = unsafe {
+                CFRunLoopObserver::new(
+                    None,
+                    CFRunLoopActivity::BeforeTimers.0,
+                    true,
+                    0,
+                    Some(wait),
+                    &mut context,
+                )
+            }
+            .ok_or("couldn't make a run loop observer")?;
+            // SAFETY: a constant CoreFoundation defines for the life of the process.
+            let common_modes = unsafe { kCFRunLoopCommonModes };
+            run_loop.add_observer(Some(&observer), common_modes);
+            Ok(Self(observer))
+        }
+    }
+
+    impl Drop for Starving {
+        fn drop(&mut self) {
+            self.0.invalidate();
+        }
+    }
+
+    /// Runs on the main thread at the start of every turn of its run loop.
+    unsafe extern "C-unwind" fn wait(_: *mut CFRunLoopObserver, _: CFRunLoopActivity, wait_ms: *mut c_void) {
+        std::thread::sleep(Duration::from_millis(wait_ms as usize as u64));
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+mod starving {
+    pub enum Starving {}
+
+    impl Starving {
+        pub fn start(_wait_ms: u64) -> Result<Self, String> {
+            Err("only macOS asks an app's main thread for its windows' frames".to_owned())
+        }
     }
 }
 

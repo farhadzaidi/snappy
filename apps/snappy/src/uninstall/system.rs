@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use snappy_engine::Paths;
+use snappy_platform::RecoveryKey;
 use snappy_platform::uninstall::{QuitRequest, Removal};
 
 /// How long the running daemon gets to quit, as the installers allow.
@@ -27,6 +28,11 @@ pub fn remove_additions() -> Vec<Removal> {
     ]
 }
 
+#[cfg(target_os = "linux")]
+pub fn process_runs(key: &RecoveryKey) -> bool {
+    snappy_linux::uninstall::process_runs(key)
+}
+
 #[cfg(target_os = "macos")]
 pub fn request_quit(paths: &Paths) -> QuitRequest {
     snappy_macos::request_quit(&paths.state_dir, QUIT_WAIT)
@@ -35,6 +41,11 @@ pub fn request_quit(paths: &Paths) -> QuitRequest {
 #[cfg(target_os = "macos")]
 pub fn remove_additions() -> Vec<Removal> {
     vec![snappy_macos::uninstall::remove_login_item()]
+}
+
+#[cfg(target_os = "macos")]
+pub fn process_runs(key: &RecoveryKey) -> bool {
+    snappy_macos::uninstall::process_runs(key)
 }
 
 #[cfg(windows)]
@@ -47,6 +58,11 @@ pub fn remove_additions() -> Vec<Removal> {
     vec![snappy_windows::uninstall::remove_login_item()]
 }
 
+#[cfg(windows)]
+pub fn process_runs(key: &RecoveryKey) -> bool {
+    snappy_windows::uninstall::process_runs(key)
+}
+
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn request_quit(_paths: &Paths) -> QuitRequest {
     QuitRequest::NotRunning
@@ -55,4 +71,9 @@ pub fn request_quit(_paths: &Paths) -> QuitRequest {
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn remove_additions() -> Vec<Removal> {
     Vec::new()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+pub fn process_runs(_key: &RecoveryKey) -> bool {
+    false
 }

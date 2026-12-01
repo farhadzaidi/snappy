@@ -3,21 +3,25 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use snappy_core::workspace::{Session, WorkspaceIo};
-use snappy_platform::{Platform, RecoveryKey};
+use snappy_core::error::WindowError;
+use snappy_core::workspace::{Goal, Session};
+use snappy_platform::{Platform, RecoveryKey, WindowId};
 
 use crate::log_event::LogEvent;
 use crate::ops::Shared;
 use crate::selection;
 use crate::state::EngineState;
 
-use super::containment::{self, contain_all};
-use super::core_io::{CoreIo, save_journal};
+use super::access::Access;
+use super::containment;
 use super::events::{Discovery, discover_focused};
+use super::journal::{save_journal, write_journal};
 use super::members::{enroll, refresh_members, sync_all_tabs};
 use super::recovery::{
-    LeftParked, SavedWindow, read_windows, recover, rejoin, remembered_entry, save_membership,
+    ParkedWindows, SavedWindow, read_windows, recover, rejoin, remembered_entry, save_membership,
 };
+use super::rounds::{Purpose, submit_reconcile};
+use super::visiting::{read_facts, visit_now};
 
 /// Start or stop workspaces to match settings and permission.
 pub(crate) fn configure<P: Platform>(core: &mut EngineState<P>) {
@@ -50,35 +54,32 @@ fn suspend<P: Platform>(core: &mut EngineState<P>) {
 }
 
 /// Live control is back, or the platform started over: bind to the desktop in use again, and
-/// hide again any window of an inactive workspace that was shown meanwhile.
+/// look at every window on the queue, since the platform may have shown or moved any of them
+/// meanwhile.
 pub(crate) fn resume<P: Platform + 'static>(shared: &Rc<Shared<P>>) {
-    {
+    let paused = {
         let mut core = shared.core.borrow_mut();
-        let Some(mut session) = core.workspaces.session.take() else {
+        let Some(session) = core.workspaces.session.as_mut() else {
             return;
         };
+        session.check_all();
         core.workspaces.suspended = false;
         let displays = core.displays.clone();
         core.platform.bind(&displays);
         core.workspaces.paused = !core.platform.on_managed_desktop();
-        sync_all_tabs(&mut core, &mut session);
-        core.workspaces.session = Some(session);
+        core.publish_state();
+        core.workspaces.paused
+    };
+    if !paused {
+        submit_reconcile(shared, Purpose::Resume);
     }
-    let (hidden_again, retrying) = contain_all(shared);
-    let mut core = shared.core.borrow_mut();
-    let active = core.settings.workspaces.active_id.clone();
-    core.trace(
-        LogEvent::WorkspacesResumed,
-        || serde_json::json!({ "active": active, "hiddenAgain": hidden_again, "retrying": retrying }),
-    );
-    core.publish_state();
 }
 
 /// Start tracking. Windows a previous run left parked for a workspace that isn't showing
 /// rejoin it where they are, so a restart while apps keep running changes nothing on
 /// screen; every other window joins the active workspace.
 fn start<P: Platform>(core: &mut EngineState<P>) {
-    let recovered = recover(core, LeftParked::Keep);
+    let recovered = recover(core, ParkedWindows::Keep);
     if !recovered.complete {
         let message = if core.capabilities.needs_permission {
             "Some hidden windows couldn't be brought back. Check Accessibility, then quit and reopen Snappy to retry."
@@ -103,6 +104,8 @@ fn start<P: Platform>(core: &mut EngineState<P>) {
         .into_iter()
         .partition(|entry| running.iter().any(|key| key.same_process(&entry.key)));
     core.workspaces.remembered = live;
+    let carried = recovered.carried.len();
+    core.workspaces.carried = recovered.carried;
     let mut session = Session::new(
         core.settings.workspaces.active_id.clone(),
         core.capabilities.parking,
@@ -138,6 +141,7 @@ fn start<P: Platform>(core: &mut EngineState<P>) {
         }
     }
     core.workspaces.session = Some(session);
+    core.workspaces.session_generation += 1;
     core.trace(LogEvent::WorkspacesStarted, || {
         serde_json::json!({
             "active": active,
@@ -147,6 +151,7 @@ fn start<P: Platform>(core: &mut EngineState<P>) {
             "leftAlone": recovered.left_alone,
             "staleJournal": recovered.stale,
             "closed": recovered.closed,
+            "carried": carried,
             "staleMembership": stale.len(),
         })
     });
@@ -162,12 +167,9 @@ pub(crate) fn detach<P: Platform>(core: &mut EngineState<P>) {
         return;
     };
     refresh_members(core, &mut session);
-    let journal = {
-        let mut io = CoreIo::new(&mut *core);
-        session.capture_active_frames(&mut io);
-        let journal = session.journal();
-        io.write_journal(&journal).map(|()| journal.len())
-    };
+    capture_homes(core, &mut session, &mut Access::default());
+    let journal = session.journal();
+    let journal = write_journal(core, &journal).map(|()| journal.len());
     save_membership(core, &session);
     let active = session.active().to_owned();
     let windows = session.members().len();
@@ -194,23 +196,23 @@ pub(crate) struct StillHidden;
 pub(crate) fn stop<P: Platform>(core: &mut EngineState<P>) -> Result<(), StillHidden> {
     selection::clear(core, "workspaces stopped");
     let Some(mut session) = core.workspaces.session.take() else {
-        return if recover(core, LeftParked::BringBack).complete {
+        return if recover(core, ParkedWindows::BringBack).complete {
             Ok(())
         } else {
             Err(StillHidden)
         };
     };
-    core.workspaces.focus.begin_change();
+    // A change still on the queue belongs to the session ending here, even one kept running
+    // for the windows that couldn't come back.
+    core.workspaces.session_generation += 1;
     refresh_members(core, &mut session);
-    let areas = core.work_areas();
-    let returned = {
-        let mut io = CoreIo::new(&mut *core);
-        session.capture_active_frames(&mut io);
-        session.restore_all(&areas, &mut io)
-    };
+    let mut access = Access::default();
+    capture_homes(core, &mut session, &mut access);
+    let returned = restore_all(core, &mut session, &mut access);
+    save_journal(core, &session);
     save_membership(core, &session);
     let now = core.platform.now();
-    core.workspaces.focus.end_change(now);
+    core.workspaces.focus.change_ended(now);
 
     if returned {
         core.workspaces.keys.clear();
@@ -222,4 +224,46 @@ pub(crate) fn stop<P: Platform>(core: &mut EngineState<P>) -> Result<(), StillHi
     core.update_tray();
     core.publish_state();
     if returned { Ok(()) } else { Err(StillHidden) }
+}
+
+/// Look at every window believed shown before the session ends or is handed to the next
+/// run: its home is taken from where it is, and one a hide that landed late put away is
+/// recorded hidden, so it's brought back too. Apps that don't answer are asked once.
+fn capture_homes<P: Platform>(core: &mut EngineState<P>, session: &mut Session, access: &mut Access) {
+    // In any workspace: a window a change couldn't hide is believed shown in one that isn't.
+    let shown: Vec<WindowId> = session
+        .members()
+        .iter()
+        .filter(|(window, member)| member.parked.is_none() && !session.is_hidden_tab(**window))
+        .map(|(window, _)| *window)
+        .collect();
+    for window in shown {
+        if !access.answers(core, window) {
+            continue;
+        }
+        match read_facts(core, window) {
+            Ok(facts) => {
+                let displays = core.display_frames();
+                session.observe(window, &facts, &displays);
+            }
+            Err(WindowError::NotResponding(_)) => access.not_responding(core, window),
+            Err(_) => {}
+        }
+    }
+}
+
+/// Bring every window recorded hidden back on screen. Returns whether all came back; those
+/// that didn't stay recorded hidden and journaled.
+fn restore_all<P: Platform>(core: &mut EngineState<P>, session: &mut Session, access: &mut Access) -> bool {
+    let hidden: Vec<WindowId> = session
+        .members()
+        .iter()
+        .filter(|(window, member)| member.parked.is_some() && !session.is_hidden_tab(**window))
+        .map(|(window, _)| *window)
+        .collect();
+    let mut all_back = true;
+    for window in hidden {
+        all_back &= visit_now(core, session, access, window, Goal::Restore).is_settled();
+    }
+    all_back
 }

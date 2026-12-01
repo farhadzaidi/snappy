@@ -118,16 +118,21 @@ impl Windows {
         if record.desktop == Some(desktop) {
             return Ok(());
         }
+        // Watched before asking, so a move landing after the wait below is reported.
+        self.shared.watch_desktop(record.window, record.desktop);
         self.client_message(
             record.window,
             self.atoms._NET_WM_DESKTOP,
             [desktop, FROM_PAGER, 0, 0, 0],
         )?;
         self.conn.flush().map_err(|_| unavailable(WINDOW_GONE))?;
-        self.wait(|| {
+        let landed = self.wait(|| {
             self.record(id)
                 .is_ok_and(|record| record.desktop == Some(desktop))
         });
+        if landed {
+            self.shared.desktop_seen(record.window, Some(desktop));
+        }
         Ok(())
     }
 }

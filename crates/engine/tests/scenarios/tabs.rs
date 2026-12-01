@@ -3,14 +3,15 @@
 use snappy_core::geometry::Rect;
 use snappy_core::keys::{KeyChord, Modifier};
 use snappy_engine::LogEvent;
-use snappy_fake::{FakePlatform, FakeWindow};
+use snappy_fake::{Answering, FakePlatform, FakeWindow};
 use snappy_ipc::Command;
 use snappy_platform::{PlatformEvent, WindowId};
 
 use crate::support::{
-    LEFT_ZONE, RIGHT_ZONE, TABBED, TERMINAL, active, app_state, command, event, focus, focused, frame_of,
-    hotkey_id, is_parked, logged, marks, paths_kept, pick_tab, place, press_default, remembered_workspaces,
-    scenario, settle, started, terminal_focused, visited_tabs, window_counts, writes_to,
+    LEFT_ZONE, RIGHT_ZONE, TABBED, TERMINAL, active, app_state, command, edit_window, event, focus, focused,
+    frame_of, hotkey_id, is_parked, journaled, logged, marks, paths_kept, pick_tab, place, press_default,
+    relaunched, remembered_workspaces, scenario, settle, shows_error, started, stopped_for_restart,
+    terminal_focused, visited_tabs, window_counts, writes_to,
 };
 
 #[test]
@@ -66,6 +67,29 @@ fn a_selected_tabbed_window_takes_every_tab_along_and_torn_out_tabs_stay_there()
 
         let taken_along = logged(name, LogEvent::SelectionTakenAlong);
         assert_eq!(taken_along[0]["tabs"], serde_json::json!({ "3": [1, 2] }));
+    });
+}
+
+#[test]
+fn a_hidden_tab_is_never_hidden_again_or_brought_back_on_its_own() {
+    scenario(|| async {
+        let engine = visited_tabs("tabs-contained", TABBED);
+        press_default(&engine, "Slash").await;
+        assert!(is_parked(&engine, 3));
+        // A hidden tab keeps the group's frame from before, on screen, and its app may report
+        // it moved.
+        event(&engine, PlatformEvent::WindowMoved(WindowId(1)));
+        settle(&engine).await;
+        assert_eq!(writes_to(&engine, 1), 0, "not hidden again on its own");
+        assert!(!shows_error(&engine));
+
+        event(&engine, PlatformEvent::QuitRequested);
+        assert_eq!(frame_of(&engine, 3), TABBED, "the group comes back");
+        assert_eq!(
+            writes_to(&engine, 1) + writes_to(&engine, 2),
+            0,
+            "through its shown tab"
+        );
     });
 }
 
@@ -151,6 +175,27 @@ fn a_new_tab_joins_its_groups_workspace_even_while_the_group_is_hidden() {
             TABBED,
             "it comes back as the group's shown tab"
         );
+    });
+}
+
+#[test]
+fn a_tab_carried_through_a_restart_that_shows_again_keeps_one_journal_entry() {
+    scenario(|| async {
+        let name = "tabs-carried";
+        let engine = visited_tabs(name, TABBED);
+        press_default(&engine, "Slash").await;
+        press_default(&engine, "Digit2").await;
+        assert_eq!(frame_of(&engine, 3), TABBED);
+
+        // Hidden tabs aren't listed, so the restart carries their entries, which keep the
+        // spots the hide was sent to.
+        let engine = relaunched(name, stopped_for_restart(&engine));
+        pick_tab(&engine, 1);
+        let entries = journaled(name)
+            .iter()
+            .filter(|entry| entry["key"]["window"] == "1")
+            .count();
+        assert_eq!(entries, 1, "the tab that showed again is journaled once");
     });
 }
 
@@ -246,6 +291,57 @@ fn a_tab_that_came_out_of_its_group_unheard_of_isnt_taken_along_with_it() {
         assert!(is_parked(&engine, 1), "it stays with the workspace left");
         let taken_along = logged(name, LogEvent::SelectionTakenAlong);
         assert_eq!(taken_along[0]["tabs"], serde_json::json!({ "3": [2] }));
+    });
+}
+
+#[test]
+fn an_app_whose_tabs_cant_be_read_keeps_its_tab_groups() {
+    scenario(|| async {
+        let name = "tabs-unread";
+        let engine = visited_tabs(name, TABBED);
+        engine.force_debug_log();
+        assert_eq!(
+            window_counts(&engine)["workspace-1"],
+            2,
+            "the editor and one tab group"
+        );
+
+        edit_window(&engine, 1, |window| window.answering = Answering::Stopped);
+        terminal_focused(&engine);
+        settle(&engine).await;
+        assert_eq!(
+            window_counts(&engine)["workspace-1"],
+            2,
+            "a scan that went unanswered isn't read as no tabs"
+        );
+        let unread = logged(name, LogEvent::TabsUnread);
+        assert_eq!(unread.len(), 1);
+        assert_eq!(unread[0]["pid"], TERMINAL);
+    });
+}
+
+#[test]
+fn a_selected_tabbed_window_whose_tabs_cant_be_read_stays_and_stays_selected() {
+    scenario(|| async {
+        let engine = visited_tabs("tabs-unread-selected", TABBED);
+        press_default(&engine, "Enter").await;
+        edit_window(&engine, 1, |window| window.answering = Answering::Stopped);
+        press_default(&engine, "Quote").await;
+        assert_eq!(active(&engine), "workspace-2");
+        assert_eq!(
+            window_counts(&engine)["workspace-1"],
+            2,
+            "the group stays: taking it along on what Snappy knew could split it"
+        );
+        assert!(is_parked(&engine, 3) && is_parked(&engine, 4));
+        press_default(&engine, "Quote").await;
+        press_default(&engine, "Quote").await;
+        assert_eq!(active(&engine), "workspace-1");
+        assert_eq!(
+            marks(&engine),
+            [TABBED],
+            "back on its workspace, it's still selected"
+        );
     });
 }
 

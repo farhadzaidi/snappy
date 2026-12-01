@@ -40,7 +40,13 @@ impl RecoveryKey {
 
     /// The same process; a reused process ID with another start time is not.
     pub fn same_process(&self, other: &RecoveryKey) -> bool {
-        self.pid == other.pid && (self.launch_time - other.launch_time).abs() < Self::SAME_LAUNCH
+        self.pid == other.pid && self.launched_at(other.launch_time)
+    }
+
+    /// Whether this key's process is the one that started at `launch_time`: a process with the
+    /// same ID but another start time is a later one that reused the ID.
+    pub fn launched_at(&self, launch_time: f64) -> bool {
+        (self.launch_time - launch_time).abs() < Self::SAME_LAUNCH
     }
 
     /// The same window of the same process.
@@ -93,13 +99,20 @@ pub trait WindowSystem {
     fn visible_windows(&mut self, app: Option<&str>) -> Vec<WindowInfo>;
     /// Every managed window, including minimized and parked ones.
     fn all_windows(&mut self) -> Vec<WindowInfo>;
+    /// The visible managed windows of `app`, listed within about `limit`, to enroll an app
+    /// Snappy hasn't met. An error means they couldn't all be listed in time. Platforms
+    /// whose listing never waits on apps list them as `visible_windows` does.
+    fn app_windows(&mut self, app: &str, _limit: Duration) -> Result<Vec<WindowInfo>, WindowError> {
+        Ok(self.visible_windows(Some(app)))
+    }
     /// Windows filling any of `frames`, for a swap drop.
     fn windows_occupying(&mut self, frames: &[Rect]) -> Result<Vec<WindowInfo>, WindowError>;
-    /// The tab groups, with at least one hidden tab, of the apps that own `windows`. Hidden
-    /// tabs are never among the visible windows or the ones filling zones. Platforms whose
-    /// tabs live inside one window report none.
-    fn tab_groups(&mut self, _windows: &[WindowId]) -> Vec<TabGroup> {
-        Vec::new()
+    /// The tab groups, with at least one hidden tab, of app `pid`. Hidden tabs are never
+    /// among the visible windows or the ones filling zones. An error means the app's tabs
+    /// couldn't be read, never that it has none. Platforms whose tabs live inside one
+    /// window report none.
+    fn tab_groups(&mut self, _pid: u32) -> Result<Vec<TabGroup>, WindowError> {
+        Ok(Vec::new())
     }
     /// Focus and raise a window, as clicking it would.
     fn focus(&mut self, window: WindowId);

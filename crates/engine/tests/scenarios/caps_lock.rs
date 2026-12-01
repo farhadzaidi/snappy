@@ -7,8 +7,9 @@ use snappy_ipc::Command;
 use snappy_platform::{CapsLockInput, CapsLockRefusal, CapsLockUndo, PlatformEvent};
 
 use crate::support::{
-    FLOATING, app_state, command, control_option, event, hotkey_id, live_engine, logged, paths_kept,
-    relaunched, reply_to, scenario, snappy, status_text, with_window,
+    FLOATING, TOO_LONG, app_state, command, control_option, event, event_that_waited, frame_of, hotkey_id,
+    live_engine, logged, paths_kept, relaunched, reply_to, scenario, settle, snappy, status_text,
+    with_window,
 };
 
 const REMAPPED: &str = "Caps Lock is already remapped.";
@@ -475,5 +476,20 @@ fn where_caps_lock_works_the_platform_declares_nothing() {
     scenario(|| async {
         let engine = live_engine("caps-lock-available", with_window(FLOATING));
         assert_eq!(app_state(&engine).caps_lock_unavailable, None);
+    });
+}
+
+#[test]
+fn a_shortcut_that_waited_too_long_is_dropped_and_still_counts_for_caps_lock() {
+    scenario(|| async {
+        let engine = live_engine("caps-lock-stale-shortcut", with_window(FLOATING));
+        turn_on(&engine);
+        event(&engine, PlatformEvent::CapsLock(CapsLockInput::Pressed));
+        let zone = hotkey_id(&engine, &snappy("Digit2"));
+        event_that_waited(&engine, PlatformEvent::HotKey(zone), TOO_LONG);
+        event(&engine, PlatformEvent::CapsLock(CapsLockInput::Released));
+        settle(&engine).await;
+        assert_eq!(frame_of(&engine, 1), FLOATING, "the shortcut was dropped");
+        assert_eq!(toggles(&engine), 0, "but it was another key all the same");
     });
 }

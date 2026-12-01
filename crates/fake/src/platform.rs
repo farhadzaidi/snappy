@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use snappy_core::error::WindowError;
-use snappy_core::geometry::{Point, Rect};
+use snappy_core::geometry::{Point, Rect, Size};
 use snappy_core::keys::{Combo, Modifier, Mods, Os};
 use snappy_core::send_to_back::Restacking;
 use snappy_core::workspace::ParkingPolicy;
@@ -13,7 +13,8 @@ use snappy_platform::{
     Remedy, TrayMenu, WindowId, WindowInfo, WindowSystem,
 };
 
-use crate::fake_window::FakeWindow;
+use crate::display_blink::AwayDisplay;
+use crate::fake_window::{Answering, FakeWindow};
 use crate::overlay::OverlayCall;
 
 #[derive(Debug, Clone)]
@@ -91,8 +92,36 @@ pub struct FakePlatform {
     pub occupancy_queries: usize,
     /// How many times Snappy listed every window, which is slow on some platforms.
     pub window_listings: usize,
+    /// How many times Snappy listed one app's windows to enroll an app it hadn't met.
+    pub app_listings: usize,
+    /// The windows whose state Snappy read, in order.
+    pub state_reads: Vec<WindowId>,
     pub pointer: Point,
+    /// Writes to stopped and lagging apps' windows, oldest first, waiting for their apps to
+    /// answer.
+    pub queued: Vec<(WindowId, QueuedWrite)>,
+    /// Seconds reading the displays takes on the platform clock, as over a busy session bus.
+    pub display_read_delay: f64,
+    /// The main display while it's away (`main_display_goes`).
+    pub away: Option<AwayDisplay>,
+    /// The display that's away comes back right after Snappy reads this window's frame, as
+    /// while Snappy places windows for the displays without it.
+    pub display_returns_after_reading: Option<WindowId>,
 }
+
+/// A write an app hasn't applied yet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum QueuedWrite {
+    Position(Point),
+    Size(Size),
+    /// A workspace hide to this origin.
+    Hide(Point),
+    /// A workspace show at this origin.
+    Show(Point),
+}
+
+/// What Snappy waits for an app that doesn't answer before giving up, on the platform clock.
+pub const PRETEND_TIMEOUT: f64 = 0.25;
 
 /// A change Snappy asked for to a window's place in the stack.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -154,7 +183,13 @@ impl Default for FakePlatform {
             restore_delay: Duration::ZERO,
             occupancy_queries: 0,
             window_listings: 0,
+            app_listings: 0,
+            state_reads: Vec::new(),
             pointer: Point::new(720.0, 450.0),
+            queued: Vec::new(),
+            display_read_delay: 0.0,
+            away: None,
+            display_returns_after_reading: None,
         }
     }
 }
@@ -253,6 +288,79 @@ impl FakePlatform {
         self.focus(tab);
     }
 
+    /// `pid`'s app applies its oldest write still waiting, as an app does once it answers.
+    pub(crate) fn answer_one(&mut self, pid: u32) {
+        let Some(index) = self
+            .queued
+            .iter()
+            .position(|(window, _)| self.windows.get(window).is_some_and(|w| w.pid == pid))
+        else {
+            return;
+        };
+        let (window, write) = self.queued.remove(index);
+        let _ = match write {
+            QueuedWrite::Position(origin) => self.apply_position(window, origin),
+            QueuedWrite::Size(size) => self.apply_size(window, size),
+            QueuedWrite::Hide(origin) => self.apply_workspace(window, origin, true),
+            QueuedWrite::Show(origin) => self.apply_workspace(window, origin, false),
+        };
+    }
+
+    /// `pid`'s app answers again: it's no longer stopped, and applies every write waiting, in
+    /// order.
+    pub fn answer(&mut self, pid: u32) {
+        for window in self.windows.values_mut().filter(|window| window.pid == pid) {
+            if window.answering == Answering::Stopped {
+                window.answering = Answering::Promptly;
+            }
+        }
+        while self
+            .queued
+            .iter()
+            .any(|(window, _)| self.windows.get(window).is_some_and(|w| w.pid == pid))
+        {
+            self.answer_one(pid);
+        }
+    }
+
+    /// The cost of asking `id`'s app something: its answer delay, and for a stopped app a
+    /// pretend timeout and no answer.
+    pub(crate) fn ask(&mut self, id: WindowId) -> Result<(), WindowError> {
+        let Some(window) = self.windows.get(&id) else {
+            return Ok(());
+        };
+        self.time += window.answer_delay;
+        if window.answering == Answering::Stopped {
+            self.time += PRETEND_TIMEOUT;
+            return Err(not_responding());
+        }
+        Ok(())
+    }
+
+    /// The cost of asking the app of the windows `of_app` picks something, as `ask` for one
+    /// of them, a stopped one if any is.
+    pub(crate) fn ask_app(&mut self, of_app: impl Fn(&FakeWindow) -> bool) -> Result<(), WindowError> {
+        let asked = self
+            .windows
+            .iter()
+            .filter(|(_, window)| of_app(window))
+            .max_by_key(|(_, window)| window.answering == Answering::Stopped)
+            .map(|(id, _)| *id);
+        asked.map_or(Ok(()), |id| self.ask(id))
+    }
+
+    /// Asks `id`'s app to apply `write`. A stopped or lagging app queues it, and the answer
+    /// is what Snappy hears back then; `None` when the write applies at once.
+    pub(crate) fn defer(&mut self, id: WindowId, write: QueuedWrite) -> Option<Result<(), WindowError>> {
+        let answering = self.windows.get(&id)?.answering;
+        let answer = self.ask(id);
+        if matches!(answering, Answering::Stopped | Answering::Lagging) {
+            self.queued.push((id, write));
+            return Some(answer);
+        }
+        None
+    }
+
     pub fn last_overlay(&self) -> Option<&OverlayCall> {
         self.overlay.last()
     }
@@ -272,7 +380,7 @@ impl FakePlatform {
     /// The window, unless its app is hung and a write to it fails.
     pub(crate) fn writable(&self, id: WindowId) -> Result<&FakeWindow, WindowError> {
         let window = self.window(id)?;
-        if window.hung {
+        if window.answering == Answering::Hung {
             return Err(WindowError::unavailable("The app isn't answering."));
         }
         Ok(window)
@@ -305,7 +413,6 @@ impl FakePlatform {
 
     /// Move a window onto or off the parking desktop, unless it ignores every write.
     pub(crate) fn set_parking_desktop(&mut self, window: WindowId, on: bool) -> Result<(), WindowError> {
-        self.writes.push((window, "desktop"));
         let target = self.window_mut(window)?;
         if !target.frozen {
             target.state.on_parking_desktop = on;
@@ -318,6 +425,10 @@ impl FakePlatform {
             .iter()
             .any(|display| display.frame.contains_rect(frame))
     }
+}
+
+pub(crate) fn not_responding() -> WindowError {
+    WindowError::NotResponding("The app isn't responding.".into())
 }
 
 impl Platform for FakePlatform {

@@ -9,6 +9,9 @@ pub enum WindowError {
     /// An app refused or only partly applied a change.
     #[error("{0}")]
     Refused(String),
+    /// An app didn't answer in time. What was asked of it may still happen once it does.
+    #[error("{0}")]
+    NotResponding(String),
     #[error("That zone doesn't have a usable size.")]
     InvalidFrame,
     #[error("Nothing to undo.")]

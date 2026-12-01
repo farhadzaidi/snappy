@@ -8,7 +8,7 @@ use snappy_platform::{Platform, PlatformEvent};
 use tokio::time::Instant;
 
 use crate::diagnostics::SwitchTiming;
-use crate::ops::Shared;
+use crate::ops::{Cancel, Shared};
 use crate::state::EngineState;
 use crate::store::Paths;
 use crate::{caps_lock, commands, workspaces};
@@ -92,7 +92,7 @@ impl<P: Platform + 'static> Engine<P> {
 
     /// Return parked windows and write timings before quitting.
     pub fn shutdown(&self) {
-        self.shared.cancel_current();
+        self.shared.cancel(Cancel::All);
         let mut core = self.shared.core.borrow_mut();
         // Quitting goes on regardless; a window that couldn't come back stays journaled, and
         // the next launch brings it back.
@@ -103,7 +103,7 @@ impl<P: Platform + 'static> Engine<P> {
     /// Stop for a new daemon to take over: windows stay where they are, parked ones
     /// included, and the journal and membership stay for the next launch.
     pub fn shutdown_for_restart(&self) {
-        self.shared.cancel_current();
+        self.shared.cancel(Cancel::All);
         let mut core = self.shared.core.borrow_mut();
         workspaces::detach(&mut core);
         Self::release(&mut core);

@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use snappy_engine::Paths;
+use snappy_engine::{Paths, windows_left_hidden, windows_may_be_hidden};
 use snappy_platform::uninstall::{QuitRequest, Removal};
 
 use super::messages::{
@@ -33,7 +33,7 @@ pub fn run(keep_settings: bool) -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
-    if paths.journal().exists() {
+    if windows_left_hidden(&paths) {
         println!("{STILL_HIDDEN}");
     }
 
@@ -72,9 +72,11 @@ pub fn run(keep_settings: bool) -> ExitCode {
     }
 }
 
-/// Whether a run that ended without quitting left windows hidden or Caps Lock changed.
+/// Whether an earlier run may have left windows hidden or Caps Lock changed. The journal
+/// outlives a quit, listing the spots hides went to, so only a window last seen hidden or one
+/// whose app still runs, which a late hide may have reached since, counts.
 fn left_behind(paths: &Paths) -> bool {
-    paths.journal().exists() || paths.caps_lock().exists()
+    windows_may_be_hidden(paths, system::process_runs) || paths.caps_lock().exists()
 }
 
 /// Starts Snappy once to pick up what an earlier run left, and quits.

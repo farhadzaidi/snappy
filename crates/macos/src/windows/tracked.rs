@@ -13,7 +13,7 @@ use super::registry::{self, Entry, Shared};
 use super::tab_matching::TabMemory;
 use crate::apps;
 use crate::ax::{AxElement, AxError, names};
-use crate::messages::{NOT_RESPONDING, WINDOW_GONE, unavailable};
+use crate::messages::{WINDOW_GONE, not_responding, unavailable};
 use crate::observers;
 use crate::permissions;
 use crate::thresholds::AX_MESSAGING_TIMEOUT;
@@ -99,6 +99,21 @@ pub(super) fn window_facts(element: &AxElement) -> WindowFacts {
     }
 }
 
+/// `window_facts`, with a timeout in any read reported instead of read as an answer.
+pub(super) fn answered_window_facts(element: &AxElement) -> Result<WindowFacts, AxError> {
+    Ok(WindowFacts {
+        subrole: element.answered_string(names::SUBROLE)?,
+        full_screen: element.answered_bool(names::FULL_SCREEN)?.unwrap_or(false),
+        position_settable: element.answered_settable(names::POSITION)?,
+        size_settable: element.answered_settable(names::SIZE)?,
+    })
+}
+
+/// Whether the window is minimized, with a timeout reported instead of read as "no".
+pub(super) fn answered_minimized(element: &AxElement) -> Result<bool, AxError> {
+    Ok(element.answered_bool(names::MINIMIZED)?.unwrap_or(false))
+}
+
 /// The process launch and the window's hash identify it across a daemon restart.
 fn recovery_key(element: &AxElement, pid: i32) -> Option<RecoveryKey> {
     Some(RecoveryKey {
@@ -108,11 +123,12 @@ fn recovery_key(element: &AxElement, pid: i32) -> Option<RecoveryKey> {
     })
 }
 
-/// Treats a failed read as the window being gone, and notices revoked access.
+/// Treats a failed read as the window being gone, or its app not answering, and notices
+/// revoked access.
 pub(super) fn gone(error: AxError) -> WindowError {
     notice(error);
     if error.is_timeout() {
-        unavailable(NOT_RESPONDING)
+        not_responding()
     } else {
         unavailable(WINDOW_GONE)
     }

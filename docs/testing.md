@@ -5,7 +5,7 @@ This page is for anyone writing a test. It explains which kind of test fits whic
 ## Which kind of test should I write?
 
 - **A rule**, such as where a zone lands or when a settings change is refused: a unit test in core, next to the rule.
-- **Behavior over time**, such as what a refused move does to a workspace switch, or what Snappy does after a restart: an engine scenario.
+- **Behavior over time**, such as what a window that won't move does to a workspace switch, or what Snappy does after a restart: an engine scenario.
 - **What an OS really does**, such as whether a window lands where it was sent: an adapter integration test or a live scenario, run in a [sandbox](sandboxes.md).
 - **Something in Snappy's window**: an app unit test, or an end-to-end test for what a user clicks through.
 
@@ -31,7 +31,7 @@ Most tests need nothing but `cargo test` and run on any machine. `tools/check.sh
 
 ## Rules: core's tests
 
-Every rule in `crates/core` is tested beside its code, with no OS and no real time. For example, settling runs against scripted windows that lag, refuse sizes, and size themselves in character cells, with a clock that never really waits (`placement/bounds.rs`). Workspace changes run against an in-memory window list and store.
+Every rule in `crates/core` is tested beside its code, with no OS and no real time. For example, settling runs against scripted windows that lag, refuse sizes, and size themselves in character cells, with a clock that never really waits (`placement/bounds.rs`). Workspace changes run against an in-memory window list that can ignore or delay moves.
 
 Property tests, written with `proptest`, try many generated inputs against a promise that must always hold:
 
@@ -44,7 +44,7 @@ Property tests, written with `proptest`, try many generated inputs against a pro
 
 Engine scenarios, in `crates/engine/tests/scenarios/`, run the real engine end to end over a pretend desktop. Events and commands go in. Window frames, overlays, outlines, registered shortcuts, files, and debug log records come out to be checked.
 
-This is where anything about order and state is tested. What does a refused move do to a workspace switch? Do windows rejoin their workspaces after a restart? What does a burst of display changes settle to? Which shortcuts are registered after the Snappy key changes?
+This is where anything about order and state is tested. What does a window that won't move do to a workspace switch? Do windows rejoin their workspaces after a restart? What does a burst of display changes settle to? Which shortcuts are registered after the Snappy key changes?
 
 The scenarios are one test program with a module per feature, such as `dragging.rs`, `workspaces.rs`, or `restarts.rs`. What they share is in `support.rs`.
 
@@ -54,9 +54,9 @@ The scenarios are one test program with a module per feature, such as `dragging.
 
 ### The pretend desktop
 
-`crates/fake` is a whole desktop in memory. Its windows can misbehave like real apps: insist on a minimum size, resize only while fully on one display, ignore every move, be hidden by their app, be full screen, show a sheet, be minimized, or be a hidden macOS tab.
+`crates/fake` is a whole desktop in memory. Its windows can misbehave like real apps: insist on a minimum size, resize only while fully on one display, ignore every move, stop answering or apply moves only later (one at a time, as a busy app does), answer slowly, be hidden by their app, be full screen, show a sheet, be minimized, or be a hidden macOS tab.
 
-A test can also add and remove displays, set focus and the pointer, withhold permission, have another app hold a chord, refuse Caps Lock, and move the clock forward.
+A test can also add and remove displays, take the main display away and bring it back as macOS does through a KVM switch (coordinates re-anchored, its windows moved off and put back), even right after Snappy reads a given window, set focus and the pointer, withhold permission, have another app hold a chord, refuse Caps Lock, and move the clock forward.
 
 The fake records everything Snappy asks of it: overlays, outlines, window moves, shortcut registrations, tray menus. So a scenario can check what Snappy showed as well as what it did. When you add something every adapter must do, `crates/fake` implements it too.
 
@@ -101,7 +101,7 @@ pnpm -C apps/app/ui e2e
 
 A test's name says what it checks, as a short sentence in plain words:
 
-- Rust: `a_refused_move_reverses_the_switch`, `resizing_outside_the_title_bar_cancels_for_good`.
+- Rust: `a_window_with_a_dialog_stays_and_the_rest_switch`, `resizing_outside_the_title_bar_cancels_for_good`.
 - TypeScript: `it("errors stay until dismissed, and dismissing tells the daemon")`, `test("deleting a custom layout asks first")`.
 - Live scenarios: `switching_workspaces_by_number_parks_and_returns_windows`.
 

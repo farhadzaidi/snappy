@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use snappy_core::error::WindowError;
-use snappy_core::geometry::{Point, Rect, Size};
+use snappy_core::geometry::{Point, Rect, Size, round};
 use snappy_platform::{WindowId, WindowInfo, WindowState};
 use windows::Win32::Foundation::{HWND, LPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -17,7 +17,8 @@ use windows::core::BOOL;
 
 use super::frames::{Borders, extent, pixel};
 use super::identity::handle_of;
-use super::record::{self, Record, hwnd, visible_frame, window_rect};
+use super::minimized::Minimized;
+use super::record::{self, Record, extended_frame, hwnd, visible_frame, window_rect};
 use crate::dispatch::Dispatcher;
 use crate::events::cursor;
 use crate::messages::{
@@ -188,7 +189,7 @@ impl Windows {
 
     fn borders(window: HWND) -> Result<Borders, WindowError> {
         let outer = window_rect(window).ok_or_else(|| unavailable(WINDOW_GONE))?;
-        let visible = visible_frame(window).ok_or_else(|| unavailable(WINDOW_GONE))?;
+        let visible = extended_frame(window).ok_or_else(|| unavailable(WINDOW_GONE))?;
         Ok(Borders::between(outer, visible))
     }
 
@@ -220,9 +221,42 @@ impl Windows {
         Ok(())
     }
 
+    /// Asks a minimized window to come back with its window rectangle at `target`, then
+    /// waits briefly for that to land, as `write` does. Each request carries the whole
+    /// rectangle, so a resize a hung app hasn't applied yet is undone by a move that follows
+    /// it; the settle procedure's reads catch that, and minimized windows are rarely resized.
+    fn write_minimized(window: HWND, minimized: &Minimized, target: Rect) -> Result<(), WindowError> {
+        let before = minimized.window();
+        let unchanged = [
+            (before.x, target.x),
+            (before.y, target.y),
+            (before.width, target.width),
+            (before.height, target.height),
+        ]
+        .iter()
+        .all(|(now, wanted)| *now == round(*wanted));
+        if unchanged {
+            return Ok(());
+        }
+        minimized.request(target)?;
+        let deadline = Instant::now() + WRITE_WAIT;
+        while Minimized::is(window)
+            && Minimized::read(window).is_ok_and(|now| now.window() == before)
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(WRITE_POLL);
+        }
+        Ok(())
+    }
+
+    /// Moves a window. A minimized one stays minimized and comes back at `origin`.
     pub fn set_position(&self, id: WindowId, origin: Point) -> Result<(), WindowError> {
         let record = self.record(id)?;
         let window = record.hwnd;
+        if let Some(minimized) = &record.minimized {
+            let minimized = minimized.as_ref().map_err(Clone::clone)?;
+            return Self::write_minimized(window, minimized, minimized.window_at(origin));
+        }
         self.restore_if_maximized(window, &record);
         let target = Self::borders(window)?.window_origin(origin);
         let (Some(x), Some(y)) = (pixel(target.x), pixel(target.y)) else {
@@ -231,9 +265,14 @@ impl Windows {
         Self::write(window, (x, y, 0, 0), SWP_NOSIZE)
     }
 
+    /// Resizes a window. A minimized one stays minimized and comes back at `size`.
     pub fn set_size(&self, id: WindowId, size: Size) -> Result<(), WindowError> {
         let record = self.record(id)?;
         let window = record.hwnd;
+        if let Some(minimized) = &record.minimized {
+            let minimized = minimized.as_ref().map_err(Clone::clone)?;
+            return Self::write_minimized(window, minimized, minimized.window_sized(size));
+        }
         self.restore_if_maximized(window, &record);
         let target = Self::borders(window)?.window_size(size);
         let (Some(width), Some(height)) = (extent(target.width), extent(target.height)) else {

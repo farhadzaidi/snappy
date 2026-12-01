@@ -47,6 +47,11 @@ pub fn unavailable(message: &str) -> WindowError {
     WindowError::unavailable(message)
 }
 
+/// The app didn't answer within the Accessibility timeout.
+pub fn not_responding() -> WindowError {
+    WindowError::NotResponding(NOT_RESPONDING.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -58,6 +63,14 @@ mod tests {
             "The app declined the window move (Accessibility error -25204)."
         );
         assert!(matches!(declined(-25200), WindowError::Refused(_)));
+    }
+
+    #[test]
+    fn an_app_that_doesnt_answer_says_so() {
+        assert_eq!(
+            not_responding(),
+            WindowError::NotResponding("The app isn't responding. Try again when it is.".into())
+        );
     }
 
     #[test]

@@ -3,6 +3,7 @@
 
 mod caps_lock;
 mod desktop_guard;
+mod display_blink;
 mod fake_window;
 mod hotkeys;
 mod input;
@@ -13,6 +14,7 @@ mod platform;
 mod tray;
 mod windows;
 
-pub use fake_window::FakeWindow;
+pub use display_blink::AwayDisplay;
+pub use fake_window::{Answering, FakeWindow};
 pub use overlay::OverlayCall;
-pub use platform::{FakePlatform, StackChange};
+pub use platform::{FakePlatform, PRETEND_TIMEOUT, StackChange};

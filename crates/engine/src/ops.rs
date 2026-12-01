@@ -1,9 +1,10 @@
-//! The window-operation queue and the operations that run on it. Every window move goes
-//! through it, one at a time, so two operations never fight over the same window.
+//! The window-operation queue (`queue`) and the operations that run on it. Every window move
+//! goes through it, one at a time, so two operations never fight over the same window.
+
+mod queue;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::future::Future;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,14 +14,15 @@ use snappy_core::placement::bounds::{BoundsBackend, BoundsStep, CancelToken, Clo
 use snappy_core::placement::operations::{self, Placement, Replay, SwapRequest, UndoHistory, WindowOps};
 use snappy_core::placement::swap::{SwapPlan, SwapSource, ZoneSlot, plan_swap};
 use snappy_platform::{Platform, WindowId};
-use tokio::task::JoinHandle;
 
 use crate::debug_log::Level;
 use crate::diagnostics::{DropRecord, Step, millis};
 use crate::log_event::LogEvent;
 use crate::outcome::Outcome;
-use crate::send_to_back;
 use crate::state::EngineState;
+
+pub(crate) use self::queue::Cancel;
+use self::queue::Queue;
 
 /// Everything the engine and its in-flight operation share on the engine thread.
 pub(crate) struct Shared<P> {
@@ -30,13 +32,6 @@ pub(crate) struct Shared<P> {
     queue: RefCell<Queue>,
 }
 
-#[derive(Default)]
-struct Queue {
-    generation: u64,
-    cancel: Option<CancelToken>,
-    running: Option<JoinHandle<()>>,
-}
-
 impl<P: Platform + 'static> Shared<P> {
     pub fn new(core: EngineState<P>) -> Rc<Self> {
         Rc::new(Self {
@@ -44,100 +39,6 @@ impl<P: Platform + 'static> Shared<P> {
             histories: RefCell::default(),
             queue: RefCell::default(),
         })
-    }
-
-    /// Cancel the operation in flight, if any, and forget where it was headed, a window held
-    /// back to be put back included.
-    pub fn cancel_current(&self) {
-        self.stop_current();
-        send_to_back::cancel_put_back(&mut self.core.borrow_mut());
-    }
-
-    /// Cancel the operation in flight, if any, and forget where it was headed. A cancelled
-    /// operation that hadn't started is skipped, so nothing else would clear that.
-    fn stop_current(&self) {
-        if let Some(cancel) = &self.queue.borrow().cancel {
-            cancel.cancel();
-        }
-        let mut core = self.core.borrow_mut();
-        core.pending_navigation = None;
-        core.workspaces.requested = None;
-    }
-
-    /// Run `operation` after the one in flight has stopped. The newest operation wins:
-    /// submitting cancels the previous one first.
-    pub fn submit<F, Fut>(self: &Rc<Self>, operation: F)
-    where
-        F: FnOnce(Rc<Self>, CancelToken) -> Fut + 'static,
-        Fut: Future<Output = ()> + 'static,
-    {
-        self.cancel_current();
-        self.enqueue(operation);
-    }
-
-    /// Run sending to the back's own turns as `submit` runs an operation, but leave a window
-    /// held back to be put back, as putting it back is one of those turns. Returns what
-    /// cancels them, to tell whether they still have their turn.
-    pub fn submit_send_to_back<F, Fut>(self: &Rc<Self>, operation: F) -> CancelToken
-    where
-        F: FnOnce(Rc<Self>, CancelToken) -> Fut + 'static,
-        Fut: Future<Output = ()> + 'static,
-    {
-        self.stop_current();
-        self.enqueue(operation)
-    }
-
-    fn enqueue<F, Fut>(self: &Rc<Self>, operation: F) -> CancelToken
-    where
-        F: FnOnce(Rc<Self>, CancelToken) -> Fut + 'static,
-        Fut: Future<Output = ()> + 'static,
-    {
-        let cancel = CancelToken::default();
-        let (generation, previous) = {
-            let mut queue = self.queue.borrow_mut();
-            queue.generation += 1;
-            queue.cancel = Some(cancel.clone());
-            (queue.generation, queue.running.take())
-        };
-        self.core.borrow_mut().op_in_flight = true;
-
-        let shared = Rc::clone(self);
-        let token = cancel.clone();
-        let task = tokio::task::spawn_local(async move {
-            if let Some(previous) = previous {
-                let _ = previous.await;
-            }
-            if !cancel.is_cancelled() {
-                operation(Rc::clone(&shared), cancel).await;
-            }
-            shared.finish(generation);
-        });
-        self.queue.borrow_mut().running = Some(task);
-        token
-    }
-
-    fn finish(&self, generation: u64) {
-        if self.queue.borrow().generation != generation {
-            return;
-        }
-        let mut core = self.core.borrow_mut();
-        core.op_in_flight = false;
-        core.op_windows.clear();
-        core.protected.clear();
-        core.publish_state();
-    }
-
-    /// Wait for the queue to drain. Used at quit and by tests.
-    pub async fn idle(&self) {
-        loop {
-            let running = self.queue.borrow_mut().running.take();
-            match running {
-                Some(task) => {
-                    let _ = task.await;
-                }
-                None => return,
-            }
-        }
     }
 
     /// Take a scope's undo history for the duration of an operation. Operations run one
@@ -270,20 +171,25 @@ pub(crate) async fn run_snap<P: Platform + 'static>(
     cancel: CancelToken,
     request: SnapRequest,
 ) {
-    let scope = shared.history_scope();
-    let mut history = shared.take_history(&scope);
-    let mut live = Live(Rc::clone(&shared));
-    let result = operations::snap(
-        &mut live,
-        &mut history,
-        request.window,
-        request.frame,
-        request.original,
-        Some(request.work_area),
-        &cancel,
-    )
-    .await;
-    shared.return_history(scope, history);
+    let result = if left_with_its_workspace(&shared, request.window) {
+        Err(WindowError::Cancelled)
+    } else {
+        let scope = shared.history_scope();
+        let mut history = shared.take_history(&scope);
+        let mut live = Live(Rc::clone(&shared));
+        let result = operations::snap(
+            &mut live,
+            &mut history,
+            request.window,
+            request.frame,
+            request.original,
+            Some(request.work_area),
+            &cancel,
+        )
+        .await;
+        shared.return_history(scope, history);
+        result
+    };
 
     let mut core = shared.core.borrow_mut();
     match &result {
@@ -322,21 +228,25 @@ pub(crate) async fn run_swap<P: Platform + 'static>(
     cancel: CancelToken,
     swap: SwapMove,
 ) {
-    let occupant = match discover_and_plan(&shared, &swap) {
-        Ok(SwapPlan::Snap) => {
-            // Nothing to trade places with: an ordinary snap, reported like one.
-            let request = SnapRequest {
-                window: swap.window,
-                frame: swap.destination.frame,
-                original: Some(swap.original),
-                work_area: swap.destination.work_area,
-                drop: swap.record,
-            };
-            return run_snap(shared, cancel, request).await;
+    let occupant = if left_with_its_workspace(&shared, swap.window) {
+        Err((Outcome::SwapInterrupted, None))
+    } else {
+        match discover_and_plan(&shared, &swap) {
+            Ok(SwapPlan::Snap) => {
+                // Nothing to trade places with: an ordinary snap, reported like one.
+                let request = SnapRequest {
+                    window: swap.window,
+                    frame: swap.destination.frame,
+                    original: Some(swap.original),
+                    work_area: swap.destination.work_area,
+                    drop: swap.record,
+                };
+                return run_snap(shared, cancel, request).await;
+            }
+            Ok(SwapPlan::Exchange { occupant, source }) => Ok((occupant, source)),
+            Ok(SwapPlan::Blocked(block)) => Err((Outcome::SwapBlocked, Some(block.message().to_owned()))),
+            Err(error) => Err((Outcome::SwapFailed, Some(error.to_string()))),
         }
-        Ok(SwapPlan::Exchange { occupant, source }) => Ok((occupant, source)),
-        Ok(SwapPlan::Blocked(block)) => Err((Outcome::SwapBlocked, block.message().to_owned())),
-        Err(error) => Err((Outcome::SwapFailed, error.to_string())),
     };
     let scope = shared.history_scope();
     let mut history = shared.take_history(&scope);
@@ -344,7 +254,7 @@ pub(crate) async fn run_swap<P: Platform + 'static>(
 
     let mut source_kind = swap.source.kind();
     let (outcome, failure): (Outcome, Option<String>) = match occupant {
-        Err((outcome, message)) => (outcome, Some(message)),
+        Err((outcome, message)) => (outcome, message),
         Ok((occupant, source)) => {
             source_kind = source.kind();
             shared.core.borrow_mut().op_windows = vec![swap.window, occupant];
@@ -405,6 +315,12 @@ pub(crate) async fn run_swap<P: Platform + 'static>(
         record.actual = core.platform.frame(swap.window).ok();
         core.diagnostics.record_drop(record);
     }
+}
+
+/// Whether `window` belongs to a workspace that isn't showing. A move asked for before a
+/// switch away from its workspace waited for that switch, and would show the window again.
+fn left_with_its_workspace<P: Platform>(shared: &Shared<P>, window: WindowId) -> bool {
+    shared.core.borrow().workspaces.is_inactive(window)
 }
 
 /// Find the windows filling the places involved, at the moment of the swap only.

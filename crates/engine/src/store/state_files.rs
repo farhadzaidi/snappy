@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use super::atomic_write::write_json;
+use super::atomic_write::{Durability, write_atomic};
 
 /// State files are never read past this size.
 const STATE_READ_LIMIT: u64 = 1_000_000;
@@ -68,14 +68,22 @@ fn move_aside(path: &Path) -> Option<PathBuf> {
     fs::rename(path, &aside).ok().map(|()| aside)
 }
 
-/// Write a state file readable only by the user, with its version.
-pub fn write_state<T: StateFile>(path: &Path, value: &T) -> std::io::Result<()> {
+/// Write a state file readable only by the user, with its version. A file too large to be
+/// read back is refused, leaving the previous one in place, rather than written and then
+/// moved aside at the next read.
+pub fn write_state<T: StateFile>(path: &Path, value: &T, durability: Durability) -> std::io::Result<()> {
     let mut json = serde_json::to_value(value).map_err(std::io::Error::other)?;
     let Some(fields) = json.as_object_mut() else {
         return Err(std::io::Error::other("a state file holds an object"));
     };
     fields.insert("version".to_owned(), T::VERSION.into());
-    write_json(path, &json)
+    let bytes = serde_json::to_vec_pretty(&json).map_err(std::io::Error::other)?;
+    if bytes.len() as u64 >= STATE_READ_LIMIT {
+        return Err(std::io::Error::other(
+            "a state file this large couldn't be read back",
+        ));
+    }
+    write_atomic(path, &bytes, true, durability)
 }
 
 pub fn remove_state(path: &Path) -> std::io::Result<()> {
@@ -114,20 +122,35 @@ mod tests {
     fn state_files_are_private() {
         use std::os::unix::fs::PermissionsExt;
         let dir = temp_dir("private");
-        let path = dir.join("state.json");
-        write_state(&path, &numbers()).unwrap();
-        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+        for durability in [Durability::PowerLoss, Durability::Crash] {
+            let path = dir.join(format!("{durability:?}.json"));
+            write_state(&path, &numbers(), durability).unwrap();
+            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(read_state(&path), ReadState::Read(numbers()));
+        }
     }
 
     #[test]
     fn state_files_say_their_version_and_read_back() {
         let dir = temp_dir("versioned");
         let path = dir.join("state.json");
-        write_state(&path, &numbers()).unwrap();
+        write_state(&path, &numbers(), Durability::PowerLoss).unwrap();
         let written: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(written["version"], 2);
         assert_eq!(read_state(&path), ReadState::Read(numbers()));
         assert_eq!(read_state::<Numbers>(&dir.join("none.json")), ReadState::Missing);
+    }
+
+    #[test]
+    fn a_state_file_too_large_to_read_back_isnt_written_and_the_old_one_stays() {
+        let dir = temp_dir("too-large");
+        let path = dir.join("state.json");
+        write_state(&path, &numbers(), Durability::Crash).unwrap();
+        let huge = Numbers {
+            numbers: vec![1_000_000; STATE_READ_LIMIT as usize / 4],
+        };
+        assert!(write_state(&path, &huge, Durability::Crash).is_err());
+        assert_eq!(read_state(&path), ReadState::Read(numbers()));
     }
 
     #[test]

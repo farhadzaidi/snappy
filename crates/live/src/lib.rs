@@ -5,6 +5,7 @@
 pub mod desktop;
 pub mod display_mode;
 pub mod fixture;
+pub mod hung_apps;
 pub mod input;
 pub mod protocol;
 pub mod scenarios;

@@ -5,10 +5,10 @@ use std::time::Duration;
 use snappy_core::geometry::{Point, Rect, Size};
 use snappy_core::settings::WorkspaceStep;
 use snappy_core::workspace::{ParkingPolicy, parking_origin};
-use snappy_engine::LogEvent;
+use snappy_engine::{LogEvent, windows_left_hidden};
 
 use super::Outcome;
-use super::support::{Context, describe, floating, near, side_by_side, timed};
+use super::support::{Context, describe, floating, near, shown, side_by_side, timed};
 use crate::display_mode;
 use crate::input::pause;
 
@@ -121,6 +121,37 @@ pub(super) fn quit_returns_windows(context: &mut Context) -> Result<Outcome, Str
     context.begin();
     context.daemon.quit()?;
     let elapsed = context.wait_shown("quit", before)?;
+    context.daemon.start()?;
+    Ok(timed(elapsed))
+}
+
+/// A window minimized on workspace 1 stays minimized through switching away and back, and
+/// quitting finds nothing it couldn't bring back; restored, it's where it was. Only Windows
+/// keeps a minimized window off screen, far to the top left.
+pub(super) fn minimized_window_through_switches_and_quit(context: &mut Context) -> Result<Outcome, String> {
+    if !cfg!(windows) {
+        return Ok(Outcome::skipped(
+            "Only Windows keeps a minimized window off screen.",
+        ));
+    }
+    context.open("minimized", floating(&context.display, 180.0))?;
+    let before = context.fixture.frame("minimized")?;
+    context.fixture.minimize("minimized", true)?;
+    pause(500);
+    context.press(&context.switch_key(2)?)?;
+    context.wait_active("workspace-2")?;
+    context.press(&context.switch_key(1)?)?;
+    context.wait_active("workspace-1")?;
+    pause(500);
+    context.daemon.quit()?;
+    if windows_left_hidden(&context.daemon.paths()) {
+        return Err("quitting left the minimized window listed hidden".to_owned());
+    }
+    if shown(context.fixture.pid(), before) {
+        return Err("the minimized window came back on screen by itself".to_owned());
+    }
+    context.fixture.minimize("minimized", false)?;
+    let elapsed = context.wait_shown("minimized", before)?;
     context.daemon.start()?;
     Ok(timed(elapsed))
 }

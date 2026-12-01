@@ -146,13 +146,18 @@ impl<'a> Context<'a> {
     /// once a switch has finished. A scenario waits for its last switch before it ends, so
     /// closing its windows can't land in the middle of that switch.
     pub(super) fn wait_active(&self, expected: &str) -> Result<(), String> {
+        self.wait_active_within(expected, SETTLE_TIMEOUT)
+    }
+
+    /// Like `wait_active`, failing after `timeout` instead.
+    pub(super) fn wait_active_within(&self, expected: &str, timeout: Duration) -> Result<(), String> {
         let started = Instant::now();
         loop {
             let active = self.active_workspace()?;
             if active == expected {
                 return Ok(());
             }
-            if started.elapsed() > SETTLE_TIMEOUT {
+            if started.elapsed() > timeout {
                 return Err(format!("the active workspace is {active}, not {expected}"));
             }
             pause(20);
@@ -218,6 +223,28 @@ impl<'a> Context<'a> {
             .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
             .filter(|record| record["event"] == event.as_str())
             .collect()
+    }
+
+    /// Wait for a record of `event` that `matches`, after the first `seen` of them, failing
+    /// after `timeout`.
+    pub(super) fn wait_logged(
+        &self,
+        event: LogEvent,
+        seen: usize,
+        timeout: Duration,
+        matches: impl Fn(&serde_json::Value) -> bool,
+    ) -> Result<serde_json::Value, String> {
+        let started = Instant::now();
+        loop {
+            let records = self.logged(event);
+            if let Some(record) = records.iter().skip(seen).find(|record| matches(record)) {
+                return Ok(record.clone());
+            }
+            if started.elapsed() > timeout {
+                return Err(format!("Snappy never logged the {} expected", event.as_str()));
+            }
+            pause(20);
+        }
     }
 
     /// Snap records in the daemon's debug log so far.
@@ -299,17 +326,8 @@ impl<'a> Context<'a> {
         timeout: Duration,
         done: impl Fn(Rect) -> bool,
     ) -> Result<(Rect, f64), String> {
-        let started = Instant::now();
-        loop {
-            let frame = self.fixture.frame(id)?;
-            if done(frame) {
-                return Ok((frame, self.elapsed_ms()));
-            }
-            if started.elapsed() > timeout {
-                return Err(format!("{id} never reached {what}; it is at {}", describe(frame)));
-            }
-            pause(5);
-        }
+        let frame = wait_for_frame(self.fixture, id, what, timeout, done)?;
+        Ok((frame, self.elapsed_ms()))
     }
 
     pub(super) fn wait_in(&mut self, id: &str, target: Rect) -> Result<f64, String> {
@@ -428,6 +446,28 @@ impl<'a> Context<'a> {
             pause(300);
         }
         self.wait_outlines(true)
+    }
+}
+
+/// Wait until `fixture`'s window `id` has a frame that satisfies `done`, failing after
+/// `timeout`.
+pub(super) fn wait_for_frame(
+    fixture: &mut Fixture,
+    id: &str,
+    what: &str,
+    timeout: Duration,
+    done: impl Fn(Rect) -> bool,
+) -> Result<Rect, String> {
+    let started = Instant::now();
+    loop {
+        let frame = fixture.frame(id)?;
+        if done(frame) {
+            return Ok(frame);
+        }
+        if started.elapsed() > timeout {
+            return Err(format!("{id} never reached {what}; it is at {}", describe(frame)));
+        }
+        pause(5);
     }
 }
 

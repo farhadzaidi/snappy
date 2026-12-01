@@ -2,17 +2,17 @@
 
 use snappy_core::geometry::{Point, Rect};
 use snappy_core::keys::{KeyChord, Modifier};
-use snappy_engine::{Engine, LogEvent, file_names};
+use snappy_engine::{Engine, LogEvent, file_names, windows_left_hidden, windows_may_be_hidden};
 use snappy_fake::{FakePlatform, FakeWindow};
 use snappy_ipc::Command;
 use snappy_platform::{PlatformEvent, WindowId};
 
 use crate::support::{
     FLOATING, LEFT_ZONE, RIGHT_ZONE, TABBED, active, all_writes, app_state, command, default_workspaces,
-    enable_workspaces, event, frame_of, frozen, hotkey_id, is_parked, live_engine, logged, marks, paths,
-    paths_kept, pick_tab, press_default, relaunched, remembered_workspaces, saved_windows, scenario, send_to,
-    settle, stopped_for_restart, switch_to, two_zoned_windows, visited_tabs, window_counts, with_window,
-    writes_to,
+    enable_workspaces, event, frame_of, frozen, hidden_in_journal, hotkey_id, is_parked, journaled,
+    live_engine, logged, marks, paths, paths_kept, pick_tab, press_default, relaunched,
+    remembered_workspaces, saved_windows, scenario, send_to, settle, shows_error, stopped_for_restart,
+    switch_to, two_zoned_windows, visited_tabs, window_counts, with_window, writes_to,
 };
 
 #[test]
@@ -184,6 +184,24 @@ fn a_restart_keeps_every_window_in_its_workspace_and_moves_nothing() {
 }
 
 #[test]
+fn a_window_that_closed_unannounced_isnt_remembered_after_a_restart() {
+    scenario(|| async {
+        let name = "restart-forgets-closed";
+        let engine = live_engine(name, two_zoned_windows());
+        enable_workspaces(&engine);
+        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
+        settle(&engine).await;
+        assert!(remembered_workspaces(name).contains_key(&1));
+        engine.with_platform(|p| p.windows.remove(&WindowId(1)));
+        stopped_for_restart(&engine);
+        assert_eq!(
+            remembered_workspaces(name).keys().copied().collect::<Vec<_>>(),
+            [2]
+        );
+    });
+}
+
+#[test]
 fn quitting_after_a_restart_still_returns_parked_windows() {
     scenario(|| async {
         let name = "restart-then-quit";
@@ -198,7 +216,52 @@ fn quitting_after_a_restart_still_returns_parked_windows() {
         event(&engine, PlatformEvent::QuitRequested);
         assert_eq!(frame_of(&engine, 1), LEFT_ZONE);
         assert_eq!(frame_of(&engine, 2), RIGHT_ZONE);
-        assert!(!paths_kept(name).journal().exists());
+        assert!(hidden_in_journal(name).is_empty(), "nothing is still hidden");
+    });
+}
+
+#[test]
+fn quitting_leaves_the_spots_hides_went_to_but_no_window_listed_hidden() {
+    scenario(|| async {
+        let name = "quit-lists-nothing-hidden";
+        let engine = live_engine(name, two_zoned_windows());
+        enable_workspaces(&engine);
+        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
+        settle(&engine).await;
+        event(&engine, PlatformEvent::QuitRequested);
+        assert_eq!(frame_of(&engine, 1), LEFT_ZONE);
+        assert!(paths_kept(name).journal().exists(), "a late hide may still land");
+        assert!(!windows_left_hidden(&paths_kept(name)));
+    });
+}
+
+#[test]
+fn after_a_quit_a_window_may_be_hidden_only_while_the_app_a_hide_went_to_runs() {
+    scenario(|| async {
+        let name = "quit-may-hide-while-running";
+        let engine = live_engine(name, two_zoned_windows());
+        enable_workspaces(&engine);
+        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
+        settle(&engine).await;
+        event(&engine, PlatformEvent::QuitRequested);
+        let paths = paths_kept(name);
+        assert!(!windows_may_be_hidden(&paths, |_| false), "its app quit too");
+        assert!(windows_may_be_hidden(&paths, |_| true), "a late hide may land");
+    });
+}
+
+#[test]
+fn a_window_quitting_couldnt_bring_back_is_listed_hidden() {
+    scenario(|| async {
+        let name = "quit-lists-a-window-hidden";
+        let engine = live_engine(name, two_zoned_windows());
+        enable_workspaces(&engine);
+        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
+        settle(&engine).await;
+        frozen(&engine, 1, true);
+        event(&engine, PlatformEvent::QuitRequested);
+        assert!(is_parked(&engine, 1));
+        assert!(windows_left_hidden(&paths_kept(name)));
     });
 }
 
@@ -269,7 +332,7 @@ fn a_window_parked_for_the_workspace_showing_at_launch_comes_back() {
             "left alone, in the workspace showing"
         );
         assert_eq!(window_counts(&engine)["workspace-2"], 2);
-        assert!(!paths_kept(name).journal().exists());
+        assert!(hidden_in_journal(name).is_empty(), "nothing is still hidden");
     });
 }
 
@@ -319,7 +382,7 @@ fn a_process_id_reused_by_another_launch_never_takes_over_a_parked_window() {
         );
         assert_eq!(frame_of(&engine, 1).size(), stranded.size());
         assert_eq!(window_counts(&engine)["workspace-2"], 0);
-        assert!(!paths_kept(name).journal().exists());
+        assert!(hidden_in_journal(name).is_empty(), "nothing is still hidden");
         let started = logged(name, LogEvent::WorkspacesStarted);
         let started = started.last().unwrap();
         assert_eq!(started["staleJournal"], 1);
@@ -397,7 +460,7 @@ fn an_unreadable_journal_is_set_aside_and_workspaces_start_from_membership() {
 }
 
 #[test]
-fn a_parked_window_that_closed_while_its_app_ran_on_is_forgotten_at_launch() {
+fn a_parked_window_that_closed_while_its_app_ran_on_is_kept_harmlessly_until_its_app_quits() {
     scenario(|| async {
         let name = "recovery-closed";
         let mut platform = crashed_with_window_one_parked(name).await;
@@ -407,12 +470,21 @@ fn a_parked_window_that_closed_while_its_app_ran_on_is_forgotten_at_launch() {
 
         let engine = relaunched_logging(name, platform);
         assert!(app_state(&engine).workspaces.running);
-        assert!(!engine.status().is_some_and(|status| status.is_error));
-        assert!(!paths_kept(name).journal().exists());
+        assert!(!shows_error(&engine));
         assert_eq!(writes_to(&engine, 9), 0);
         assert_eq!(window_counts(&engine)["workspace-1"], 2);
+        // A window of a running app that isn't listed may be a hidden tab whose queued hide
+        // can still land, so its entry is kept while the app runs.
         let started = logged(name, LogEvent::WorkspacesStarted);
-        assert_eq!(started.last().unwrap()["closed"], 1);
+        assert_eq!(started.last().unwrap()["carried"], 1);
+        assert_eq!(journaled(name).len(), 1);
+        event(&engine, PlatformEvent::AppTerminated { pid: 100 });
+        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
+        settle(&engine).await;
+        assert!(
+            journaled(name).iter().all(|entry| entry["key"]["window"] != "1"),
+            "dropped once its app quit"
+        );
     });
 }
 
@@ -454,6 +526,6 @@ fn a_window_that_cant_come_back_keeps_workspaces_off_and_its_entry_until_it_can(
         command(&engine, Command::SetWorkspacesEnabled { enabled: false });
         assert_eq!(frame_of(&engine, 1), LEFT_ZONE);
         assert!(!engine.settings().workspaces.enabled);
-        assert!(!paths_kept(name).journal().exists());
+        assert!(hidden_in_journal(name).is_empty(), "nothing is still hidden");
     });
 }

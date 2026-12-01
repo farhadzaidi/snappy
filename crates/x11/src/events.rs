@@ -131,6 +131,9 @@ impl EventLoop {
             Event::PropertyNotify(change) if change.window == self.shared.screen.root => {
                 self.root_property(change.atom)
             }
+            Event::PropertyNotify(change) if change.atom == self.shared.atoms._NET_WM_DESKTOP => {
+                self.desktop_changed(change.window)
+            }
             Event::ConfigureNotify(change) => self.moved(change.window),
             Event::MapNotify(map) => self.moved(map.window),
             Event::DestroyNotify(destroyed) => self.shared.untrack(destroyed.window),
@@ -280,6 +283,17 @@ impl EventLoop {
         if let Some(event) = event {
             self.emit(event);
         }
+    }
+
+    /// A watched window's desktop changed: the watch ends once it's off the desktop it was
+    /// leaving, and either way it counts as moved.
+    fn desktop_changed(&self, window: Window) {
+        let shared = &self.shared;
+        if shared.is_moving_desktops(window) {
+            let desktop = xserver::cardinal(&shared.conn, window, shared.atoms._NET_WM_DESKTOP);
+            shared.desktop_seen(window, desktop);
+        }
+        self.moved(window);
     }
 
     fn moved(&self, window: Window) {

@@ -9,8 +9,8 @@ use snappy_core::geometry::{Point, Rect};
 use snappy_core::keys::{KeyChord, Modifier, Mods};
 use snappy_core::settings::{HistoryStep, LayoutOptions, Settings};
 use snappy_core::shortcuts::Refusal;
-use snappy_core::workspace::ParkingPolicy;
-use snappy_engine::{Engine, Input, LogEvent, Paths, file_names};
+use snappy_core::workspace::{ParkingPolicy, parking_origin};
+use snappy_engine::{DISPLAY_SETTLE, Engine, Input, LogEvent, Paths, STALE_INPUT, file_names};
 use snappy_fake::{FakePlatform, FakeWindow};
 use snappy_ipc::{AppState, Command, ToApp};
 use snappy_platform::{MarkStyle, PlatformEvent, WindowId};
@@ -101,6 +101,16 @@ pub fn event(engine: &Engine<FakePlatform>, event: PlatformEvent) {
     engine.handle(Input::platform(event));
 }
 
+/// Hand the engine `event` as if it reached the daemon `waited` ago and queued while the
+/// engine was busy.
+pub fn event_that_waited(engine: &Engine<FakePlatform>, event: PlatformEvent, waited: Duration) {
+    let received = tokio::time::Instant::now().checked_sub(waited).unwrap();
+    engine.handle(Input::Platform { event, received });
+}
+
+/// Longer than any press is acted on after reaching the daemon.
+pub const TOO_LONG: Duration = STALE_INPUT.saturating_add(Duration::from_millis(500));
+
 pub fn shift() -> Mods {
     Mods::from_iter([Modifier::Shift])
 }
@@ -150,6 +160,22 @@ pub async fn settle(engine: &Engine<FakePlatform>) {
         tokio::time::sleep(Duration::from_millis(500)).await;
         engine.idle().await;
     }
+}
+
+/// Give the engine turns until `done` holds. The operation in flight takes one step a turn,
+/// so a scenario can act between any two of its steps.
+pub async fn steps_until(
+    engine: &Engine<FakePlatform>,
+    what: &str,
+    done: impl Fn(&Engine<FakePlatform>) -> bool,
+) {
+    for _ in 0..1000 {
+        if done(engine) {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("never happened: {what}");
 }
 
 pub fn hotkey_id(engine: &Engine<FakePlatform>, chord: &KeyChord) -> u32 {
@@ -555,6 +581,26 @@ pub fn saved_windows(path: &std::path::Path) -> Vec<serde_json::Value> {
     file["windows"].as_array().unwrap().clone()
 }
 
+/// The windows the journal lists as hidden, by number: those with a spot they were last seen
+/// hidden at. Entries for windows seen shown only keep spots a hide was sent to.
+pub fn hidden_in_journal(name: &str) -> Vec<u64> {
+    journaled(name)
+        .into_iter()
+        .filter(|entry| !entry["parkedOrigin"].is_null())
+        .map(|entry| entry["key"]["window"].as_str().unwrap().parse().unwrap())
+        .collect()
+}
+
+/// Every entry in the journal; none when there's no journal.
+pub fn journaled(name: &str) -> Vec<serde_json::Value> {
+    let path = paths_kept(name).journal();
+    if path.exists() {
+        saved_windows(&path)
+    } else {
+        Vec::new()
+    }
+}
+
 /// The workspace the membership file gives each window.
 pub fn remembered_workspaces(name: &str) -> BTreeMap<u64, String> {
     saved_windows(&paths_kept(name).membership())
@@ -564,4 +610,119 @@ pub fn remembered_workspaces(name: &str) -> BTreeMap<u64, String> {
             (window, entry["workspaceId"].as_str().unwrap().to_owned())
         })
         .collect()
+}
+
+/// Change window `id` as the platform has it.
+pub fn edit_window(engine: &Engine<FakePlatform>, id: u64, change: impl FnOnce(&mut FakeWindow)) {
+    engine.with_platform(|p| change(p.windows.get_mut(&WindowId(id)).unwrap()));
+}
+
+/// The frames of the platform's displays.
+pub fn display_frames(engine: &Engine<FakePlatform>) -> Vec<Rect> {
+    engine.with_platform(|p| p.displays.iter().map(|display| display.frame).collect())
+}
+
+/// Where a window at `frame` parks in a corner with the platform's displays as they are.
+pub fn parking_spot(engine: &Engine<FakePlatform>, frame: Rect) -> Point {
+    parking_origin(ParkingPolicy::CornerSliver, frame, &display_frames(engine)).unwrap()
+}
+
+/// Whether the status shown is an error.
+pub fn shows_error(engine: &Engine<FakePlatform>) -> bool {
+    engine.status().is_some_and(|status| status.is_error)
+}
+
+/// The Terminal's second and third windows in `with_a_terminal`.
+pub const TERMINAL_THIRD: Rect = Rect::new(300.0, 200.0, 400.0, 300.0);
+pub const TERMINAL_FOURTH: Rect = Rect::new(350.0, 250.0, 400.0, 300.0);
+
+/// The editor (1) and the browser (2) in their zones, and two windows of one Terminal, 3 and
+/// 4, all on workspace 1.
+pub fn with_a_terminal() -> FakePlatform {
+    let mut fake = two_zoned_windows();
+    fake.open(3, FakeWindow::new("com.apple.Terminal", TERMINAL, TERMINAL_THIRD));
+    fake.open(
+        4,
+        FakeWindow::new("com.apple.Terminal", TERMINAL, TERMINAL_FOURTH),
+    );
+    fake
+}
+
+pub fn edit_terminal_windows(engine: &Engine<FakePlatform>, change: impl Fn(&mut FakeWindow)) {
+    engine.with_platform(|p| {
+        for window in p.windows.values_mut().filter(|window| window.pid == TERMINAL) {
+            change(window);
+        }
+    });
+}
+
+/// Where `four_windows` puts window `id`.
+pub fn four_windows_home(id: u64) -> Rect {
+    Rect::new(40.0 + 300.0 * (id as f64 - 1.0), 100.0, 280.0, 400.0)
+}
+
+/// Four windows on workspace 1, then a switch to workspace 2 stopped after it hid the first.
+pub async fn halfway_to_workspace_two(name: &str) -> Engine<FakePlatform> {
+    let engine = live_engine(name, four_windows());
+    enable_workspaces(&engine);
+    event(&engine, PlatformEvent::HotKey(switch_to(&engine, 2)));
+    steps_until(&engine, "the first window hidden", |engine| is_parked(engine, 1)).await;
+    assert!(!is_parked(&engine, 4), "the switch is still running");
+    engine
+}
+
+/// Run a scenario from `halfway_to_workspace_two`.
+pub fn halfway_scenario<F: Future<Output = ()>>(
+    name: &'static str,
+    test: impl FnOnce(Engine<FakePlatform>) -> F,
+) {
+    scenario(|| async move {
+        let engine = halfway_to_workspace_two(name).await;
+        test(engine).await;
+    });
+}
+
+/// Press window 3's title bar and drag it a little, still holding it.
+pub fn drag_window_three(engine: &Engine<FakePlatform>) {
+    let at = four_windows_title_bar(3);
+    crate::support::press(engine, at, Mods::NONE);
+    let to = Point::new(at.x + 40.0, at.y + 30.0);
+    engine.with_platform(|p| {
+        p.windows.get_mut(&WindowId(3)).unwrap().frame = four_windows_home(3).with_origin(Point::new(
+            four_windows_home(3).x + 40.0,
+            four_windows_home(3).y + 30.0,
+        ))
+    });
+    event(
+        engine,
+        PlatformEvent::PointerDragged {
+            at: to,
+            mods: Mods::NONE,
+        },
+    );
+}
+
+/// A point on window `id`'s title bar.
+pub fn four_windows_title_bar(id: u64) -> Point {
+    let frame = four_windows_home(id);
+    Point::new(frame.x + 140.0, frame.y + 15.0)
+}
+
+/// Connect a side display and wait until the update that places windows for it has made its
+/// first call to an app.
+pub async fn side_display_update_started(engine: &Engine<FakePlatform>) {
+    // Every call to an app now shows on the platform clock.
+    engine.with_platform(|p| {
+        for window in p.windows.values_mut() {
+            window.answer_delay = 0.001;
+        }
+    });
+    let before = engine.with_platform(|p| p.time);
+    engine.with_platform(|p| p.displays.push(side_display()));
+    event(engine, PlatformEvent::DisplaysChanged);
+    tokio::time::sleep(DISPLAY_SETTLE).await;
+    steps_until(engine, "the display update started", |engine| {
+        engine.with_platform(|p| p.time) > before
+    })
+    .await;
 }

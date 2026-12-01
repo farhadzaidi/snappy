@@ -3,35 +3,62 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use snappy_core::error::WindowError;
 use snappy_core::geometry::Rect;
 use snappy_core::placement::bounds::fitted_origin;
-use snappy_core::workspace::{Member, Session, Tabs, is_parked};
+use snappy_core::workspace::{Goal, Member, Session, Tabs, is_parked, not_sent_message};
 use snappy_platform::{Platform, TabGroup, WindowId, WindowInfo};
 
 use crate::log_event::LogEvent;
 use crate::state::EngineState;
 
-use super::core_io::{CoreIo, save_journal};
-use super::recovery::{remembered_entry, save_membership};
+use super::access::Access;
+use super::containment;
+use super::journal::save_journal;
+use super::recovery::{claim_carried, remembered_entry, save_membership};
+use super::visiting::{Visited, visit_now};
+
+/// What became of a window offered to the session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Enrolled {
+    /// It joined, or was turned down for good.
+    Done,
+    /// Its app didn't answer, so it's still to be added.
+    NoAnswer,
+}
 
 /// Add a window to the session: back to its remembered workspace, or the active one.
-pub(super) fn enroll<P: Platform>(core: &mut EngineState<P>, session: &mut Session, info: &WindowInfo) {
+pub(super) fn enroll<P: Platform>(
+    core: &mut EngineState<P>,
+    session: &mut Session,
+    info: &WindowInfo,
+) -> Enrolled {
     if session.member(info.id).is_some() {
-        return;
+        return Enrolled::Done;
     }
-    let skipped = |core: &mut EngineState<P>, reason: &str| {
+    let skip = |core: &mut EngineState<P>, reason: &str| {
         core.trace(
             LogEvent::WorkspaceJoinSkipped,
             || serde_json::json!({ "window": info.id.0, "app": info.app, "reason": reason }),
         );
     };
     let Some(key) = info.recovery_key.clone() else {
-        return skipped(core, "no recovery key");
+        skip(core, "no recovery key");
+        return Enrolled::Done;
     };
     let state = match core.platform.state(info.id) {
         Ok(state) if state.movable() => state,
-        Ok(_) => return skipped(core, "full screen or showing a sheet"),
-        Err(error) => return skipped(core, &error.to_string()),
+        Ok(_) => {
+            skip(core, "full screen or showing a sheet");
+            return Enrolled::Done;
+        }
+        Err(error) => {
+            skip(core, &error.to_string());
+            return match error {
+                WindowError::NotResponding(_) => Enrolled::NoAnswer,
+                _ => Enrolled::Done,
+            };
+        }
     };
     let minimized = state.minimized;
     let displays = core.display_frames();
@@ -51,12 +78,13 @@ pub(super) fn enroll<P: Platform>(core: &mut EngineState<P>, session: &mut Sessi
     if owned.is_none()
         && let Some(group) = core
             .platform
-            .tab_groups(&[info.id])
+            .tab_groups(info.pid)
+            .unwrap_or_default()
             .into_iter()
             .find(|group| group.shown.id == info.id)
         && join_tab_group(core, session, &group)
     {
-        return;
+        return Enrolled::Done;
     }
     let owner = owned.unwrap_or_else(|| core.settings.workspaces.active_id.clone());
     // A window found parked keeps the visible position remembered for it. One with none
@@ -80,37 +108,36 @@ pub(super) fn enroll<P: Platform>(core: &mut EngineState<P>, session: &mut Sessi
     core.trace(LogEvent::WorkspaceJoin, || {
         serde_json::json!({ "window": info.id.0, "app": info.app, "workspace": owner, "frame": visible_frame })
     });
-    // Already parked for an inactive workspace: join it there, keeping its home frame, and
-    // journal it so a crash can still bring it back.
-    if parked_now && owner != active {
-        session.enroll(
-            info.id,
-            Member {
-                workspace: owner,
-                frame: visible_frame,
-                parked: Some(info.frame.origin()),
-            },
-        );
+    // Found hidden: it joins recorded hidden where it is, keeping its home frame, and is
+    // journaled so a crash can still bring it back. One of the active workspace is then shown.
+    if parked_now {
+        let member = Member {
+            parked: Some(info.frame.origin()),
+            ..Member::shown(owner.clone(), visible_frame)
+        };
+        session.enroll(info.id, member);
+        claim_carried(core, session, info);
         save_journal(core, session);
-        return;
+        if owner == active {
+            visit_now(core, session, &mut Access::default(), info.id, Goal::Reconcile);
+        }
+        return Enrolled::Done;
     }
-    session.enroll(
-        info.id,
-        Member {
-            workspace: active.clone(),
-            frame: visible_frame,
-            parked: None,
-        },
-    );
-    if parked_now && owner == active {
-        let _ = core.platform.show_for_workspace(info.id, visible_origin);
-    }
+    session.enroll(info.id, Member::shown(active.clone(), visible_frame));
+    claim_carried(core, session, info);
+    // A minimized window remembered in another workspace is recorded hidden there.
     if owner != active {
-        let mut io = CoreIo::new(&mut *core);
-        if let Err(error) = session.send(info.id, &owner, &displays, &mut io) {
-            core.announce_error(&error.to_string());
+        match visit_now(core, session, &mut Access::default(), info.id, Goal::Send(owner)) {
+            Visited::Left(why) => {
+                if let Some(message) = not_sent_message(why) {
+                    core.announce_error(message);
+                }
+            }
+            Visited::Unsaved(error) => core.announce_error(&error.to_string()),
+            Visited::Placed { .. } | Visited::Closed | Visited::Skipped => {}
         }
     }
+    Enrolled::Done
 }
 
 /// A shown tab Snappy hasn't met, such as a new tab, joins the tabs hidden behind it where
@@ -149,6 +176,7 @@ fn join_tab_group<P: Platform>(core: &mut EngineState<P>, session: &mut Session,
         })
     });
     session.enroll(info.id, member);
+    claim_carried(core, session, info);
     let mut refreshed = hidden;
     refreshed.push(info.id);
     learn_tabs(core, session, std::slice::from_ref(group), &refreshed);
@@ -162,35 +190,60 @@ pub(super) fn sync_all_tabs<P: Platform>(core: &mut EngineState<P>, session: &mu
     sync_tabs(core, session, &members);
 }
 
-/// Learn from the platform which members of the apps owning `windows` are tabs of one
-/// window, and keep each group in its shown tab's workspace. A shown tab Snappy hasn't met
-/// joins the tabs behind it.
+/// Learn the tab groups of the apps owning `windows`, one app at a time (`learn_app_tabs`).
 pub(super) fn sync_tabs<P: Platform>(core: &mut EngineState<P>, session: &mut Session, windows: &[WindowId]) {
-    let groups = core.platform.tab_groups(windows);
+    for pid in apps_of(core, windows) {
+        learn_app_tabs(core, session, pid);
+    }
+}
+
+/// The processes owning `windows`, each once.
+fn apps_of<P: Platform>(core: &EngineState<P>, windows: &[WindowId]) -> BTreeSet<u32> {
+    windows
+        .iter()
+        .filter_map(|window| core.workspaces.keys.get(window).map(|key| key.pid))
+        .collect()
+}
+
+/// Learn from the platform which of app `pid`'s members are tabs of one window, and keep
+/// each group in its shown tab's workspace. A shown tab Snappy hasn't met joins the tabs
+/// behind it. An app whose tabs can't be read keeps what Snappy knew of its groups: that
+/// can at worst leave a window that should hide on screen, while forgetting them would let
+/// a group's hidden tabs go their own way. Returns whether the tabs were read.
+pub(super) fn learn_app_tabs<P: Platform>(
+    core: &mut EngineState<P>,
+    session: &mut Session,
+    pid: u32,
+) -> bool {
+    let groups = match core.platform.tab_groups(pid) {
+        Ok(groups) => groups,
+        Err(error) => {
+            core.trace(
+                LogEvent::TabsUnread,
+                || serde_json::json!({ "pid": pid, "reason": error.to_string() }),
+            );
+            return false;
+        }
+    };
     for group in &groups {
         if session.member(group.shown.id).is_none() {
             join_tab_group(core, session, group);
         }
     }
-    let pids: BTreeSet<u32> = windows
-        .iter()
-        .filter_map(|window| core.workspaces.keys.get(window).map(|key| key.pid))
-        .chain(groups.iter().map(|group| group.shown.pid))
-        .collect();
     let refreshed: Vec<WindowId> = session
         .members()
         .keys()
         .copied()
-        .filter(|window| {
-            core.workspaces
-                .keys
-                .get(window)
-                .is_some_and(|key| pids.contains(&key.pid))
-        })
+        .filter(|window| core.workspaces.keys.get(window).is_some_and(|key| key.pid == pid))
         .collect();
+    let journal = session.journal();
     let moved = learn_tabs(core, session, &groups, &refreshed);
+    // A group's members share their pending spots, which the journal must list at once.
     if moved.is_empty() {
-        return;
+        if session.journal() != journal {
+            save_journal(core, session);
+        }
+        return true;
     }
     let unified: Vec<serde_json::Value> = groups
         .iter()
@@ -206,6 +259,7 @@ pub(super) fn sync_tabs<P: Platform>(core: &mut EngineState<P>, session: &mut Se
     core.trace(LogEvent::TabsUnified, || serde_json::json!({ "groups": unified }));
     save_journal(core, session);
     save_membership(core, session);
+    true
 }
 
 /// Replace what the session knows of the tab groups of the `refreshed` members with
@@ -262,8 +316,8 @@ fn learn_tabs<P: Platform>(
     moved
 }
 
-/// Stop tracking members that closed without the platform saying so, then learn every
-/// remaining member's tab groups, as every change to all of them starts.
+/// Forget members that closed without the platform saying so, then learn every remaining
+/// member's tab groups, as stopping and detaching start.
 pub(super) fn refresh_members<P: Platform>(core: &mut EngineState<P>, session: &mut Session) {
     let closed: Vec<WindowId> = session
         .members()
@@ -272,7 +326,27 @@ pub(super) fn refresh_members<P: Platform>(core: &mut EngineState<P>, session: &
         .filter(|window| core.platform.is_closed(*window))
         .collect();
     for window in closed {
-        session.discard(window);
+        forget(core, session, window);
     }
     sync_all_tabs(core, session);
+}
+
+/// `window` closed: it leaves the session, and nothing about it is kept.
+pub(super) fn forget<P: Platform>(core: &mut EngineState<P>, session: &mut Session, window: WindowId) {
+    session.discard(window);
+    forget_key(core, window);
+}
+
+/// Drop what's kept about `window` outside the session: its recovery key, its remembered
+/// workspace, an entry carried for it, and what containment knows of it.
+pub(super) fn forget_key<P: Platform>(core: &mut EngineState<P>, window: WindowId) {
+    if let Some(key) = core.workspaces.keys.remove(&window) {
+        core.workspaces
+            .remembered
+            .retain(|entry| !entry.key.same_window(&key));
+        core.workspaces
+            .carried
+            .retain(|entry| !entry.key.same_window(&key));
+    }
+    containment::forget(core, window);
 }

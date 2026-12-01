@@ -10,7 +10,7 @@ use snappy_platform::{CapsLockInput, CapsLockRefusal, CapsLockUndo, Platform};
 use crate::diagnostics::millis;
 use crate::log_event::LogEvent;
 use crate::state::EngineState;
-use crate::store::{StateFile, remove_state, write_state};
+use crate::store::{Durability, StateFile, remove_state, write_state};
 
 /// What the engine knows about Caps Lock.
 #[derive(Debug)]
@@ -143,7 +143,7 @@ fn hold<P: Platform>(core: &mut EngineState<P>, modifiers: Mods) -> Result<(), C
     match core.platform.hold_caps_lock_as(modifiers) {
         Ok(undo) => {
             // Kept before anything else can go wrong, so a crash from here on is undone.
-            if write_state(&core.paths.caps_lock(), &Saved { undo }).is_err() {
+            if write_state(&core.paths.caps_lock(), &Saved { undo }, Durability::PowerLoss).is_err() {
                 core.flag(LogEvent::CapsLockUnsaved, || serde_json::json!({}));
             }
             core.caps_lock.state = CapsLockState::Held(modifiers);

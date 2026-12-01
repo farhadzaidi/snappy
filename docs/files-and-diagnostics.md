@@ -27,7 +27,7 @@ The settings folder holds `settings.json`.
 The state folder holds what Snappy needs to pick up where it left off:
 
 - `workspace-membership.json`, which window belongs to which workspace;
-- `workspace-journal.json`, which windows are hidden and where, only while some are;
+- `workspace-journal.json`, which windows are hidden and where, and every spot a hide was sent a window to while that window exists, since an app may apply a hide late; only while there are some;
 - `caps-lock.json`, how to undo Caps Lock's change to the keyboard settings, only while it's in place;
 - on macOS, `daemon.lock`, which keeps a second daemon from starting and holds the running one's process ID.
 
@@ -39,10 +39,12 @@ The logs folder holds the diagnostics described below.
 
 Only the engine writes files, through its store in `crates/engine/src/store/`. It writes each file whole, to a temporary file that's then renamed into place, so a crash can't leave half a file. Every file is readable only by the user.
 
+Most files are also flushed to the disk before the rename, so they survive a power loss. The workspace journal and membership aren't: they're written on every switch, a full flush can take a long time on a busy Mac, and they only describe running apps' windows, which a power loss ends too. A renamed file survives Snappy crashing either way.
+
 When a file can't be read:
 
 - **A broken settings file** is reported, and never overwritten. Snappy runs on its defaults until the user fixes or replaces it.
-- **A broken state file** is moved aside as `<name>.unreadable.json`, and Snappy carries on without it. Each state file records which version of its format it's in.
+- **A broken state file** is moved aside as `<name>.unreadable.json`, and Snappy carries on without it. Each state file records which version of its format it's in. One too large to be read back (1 MB or more) is never written: the write fails and the previous file stays.
 
 ## The debug log
 
@@ -60,7 +62,7 @@ A few short files in the logs folder are kept up to date even with the debug log
 
 - **`drops.json`** holds the last 20 drags made with the drag key, how each one ended, and the steps it took to settle.
 - **`workspace-lifecycle.json`** holds the last 30 times something outside Snappy disturbed workspaces: a hidden window coming back on screen, or the OS switching to another desktop.
-- **`workspace-performance.json`** holds up to 120 workspace switch timings, written when Snappy quits.
+- **`workspace-performance.json`** holds up to 120 workspace switch timings, written when Snappy quits. Each has the time a switch waited in the queue and spent on each phase, in milliseconds: discovering windows and tabs, saving settings, the first pass (`windowMs`), saving the journal and membership, and refreshing shortcuts and overlays. `publishedMs` runs from the request until the app was told, after the first pass, and `totalMs` until the end of the switch's last pass. `passes` counts its passes, `moved` the windows it moved, and `left` the windows still where they were.
 
 They're written by `crates/engine/src/diagnostics.rs`. A failure to write any diagnostics never affects moving windows.
 

@@ -9,9 +9,9 @@ use snappy_ipc::{Command, ToApp};
 use snappy_platform::{LiveControl, PlatformEvent, Remedy, WindowId};
 
 use crate::support::{
-    FLOATING, LEFT_ZONE, app_state, command, enable_workspaces, event, frame_of, hotkey_id, is_parked,
-    live_engine, paths_kept, scenario, send_to, settle, snappy, started, status_text, with_app_window,
-    with_window,
+    FLOATING, LEFT_ZONE, app_state, command, enable_workspaces, event, frame_of, hidden_in_journal,
+    hotkey_id, is_parked, live_engine, paths_kept, scenario, send_to, settle, snappy, started, status_text,
+    with_app_window, with_window,
 };
 
 fn without_permission() -> FakePlatform {
@@ -430,7 +430,7 @@ fn closing_settings_keeps_snappy_running_and_quit_returns_parked_windows() {
 
         event(&engine, PlatformEvent::QuitRequested);
         assert_eq!(frame_of(&engine, 1), FLOATING);
-        assert!(!paths_kept(name).journal().exists());
+        assert!(hidden_in_journal(name).is_empty(), "nothing is still hidden");
         assert!(engine.with_platform(|p| !p.press_monitoring && p.registered.is_empty()));
         assert_eq!(
             engine.with_platform(|p| p.last_overlay().cloned()),

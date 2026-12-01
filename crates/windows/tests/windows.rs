@@ -25,7 +25,7 @@ use snappy_platform::{
 };
 use snappy_windows::reference;
 use snappy_windows::{App, Claim, Stopper, WindowsPlatform};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -38,11 +38,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DispatchMessageW, FindWindowExW, GetForegroundWindow,
-    GetMessageW, GetSystemMetrics, HWND_TOPMOST, IsWindow, IsZoomed, MSG, PostMessageW, PostThreadMessageW,
-    RegisterClassExW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SW_MAXIMIZE, SW_SHOWNORMAL, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
-    ShowWindow, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_QUIT, WNDCLASSEXW, WS_CAPTION, WS_EX_TOOLWINDOW,
-    WS_OVERLAPPEDWINDOW, WS_SYSMENU,
+    GetMessageW, GetSystemMetrics, HWND_TOPMOST, IsIconic, IsWindow, IsZoomed, MSG, PostMessageW,
+    PostThreadMessageW, RegisterClassExW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, SPI_GETWORKAREA, SPI_SETWORKAREA, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SetForegroundWindow,
+    SetWindowPos, ShowWindow, SystemParametersInfoW, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLOSE, WM_QUIT,
+    WNDCLASSEXW, WS_CAPTION, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, WS_SYSMENU,
 };
 use windows::core::{PCWSTR, w};
 
@@ -591,6 +592,70 @@ fn parked_windows_go_fully_off_screen_unclamped_and_come_back() {
 
     session.platform.show_for_workspace(id, before.origin()).unwrap();
     assert!(near(host.frame(), before, 1.0));
+}
+
+/// The primary display's work area moved in from the top and left, as a taskbar there moves
+/// it, until dropped.
+struct ShiftedWorkArea(RECT);
+
+impl ShiftedWorkArea {
+    fn by(left: i32, top: i32) -> ShiftedWorkArea {
+        let mut original = RECT::default();
+        let none = SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0);
+        // SAFETY: a RECT out pointer, as SPI_GETWORKAREA requires.
+        unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, Some((&raw mut original).cast()), none) }.unwrap();
+        let mut shifted = RECT {
+            left: original.left + left,
+            top: original.top + top,
+            ..original
+        };
+        // SAFETY: a RECT, as SPI_SETWORKAREA requires.
+        unsafe { SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut shifted).cast()), none) }.unwrap();
+        ShiftedWorkArea(original)
+    }
+}
+
+impl Drop for ShiftedWorkArea {
+    fn drop(&mut self) {
+        let none = SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0);
+        // SAFETY: a RECT, as SPI_SETWORKAREA requires.
+        let _ = unsafe { SystemParametersInfoW(SPI_SETWORKAREA, 0, Some((&raw mut self.0).cast()), none) };
+    }
+}
+
+#[test]
+fn a_minimized_window_reports_and_moves_the_frame_it_comes_back_with() {
+    require_desktop!();
+    let mut session = Session::start();
+    let host = Host::open(Kind::Normal, Rect::new(300.0, 200.0, 700.0, 500.0));
+    let id = session.platform.window_at(host.frame().center()).unwrap().id;
+    let before = session.platform.frame(id).unwrap();
+    // SAFETY: a window this test owns.
+    let _ = unsafe { ShowWindow(host.hwnd(), SW_MINIMIZE) };
+    pause(500);
+    assert_eq!(session.platform.frame(id).unwrap(), before, "minimized");
+    let _work_area = ShiftedWorkArea::by(50, 100);
+    pause(300);
+    assert_eq!(
+        session.platform.frame(id).unwrap(),
+        before,
+        "minimized with the work area moved"
+    );
+
+    let target = Rect::new(500.0, 350.0, 600.0, 400.0);
+    session.platform.set_size(id, target.size()).unwrap();
+    session.platform.show_for_workspace(id, target.origin()).unwrap();
+    assert_eq!(session.platform.frame(id).unwrap(), target);
+    // SAFETY: a plain query.
+    assert!(unsafe { IsIconic(host.hwnd()) }.as_bool(), "still minimized");
+
+    // SAFETY: a window this test owns.
+    let _ = unsafe { ShowWindow(host.hwnd(), SW_RESTORE) };
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while !near(host.frame(), target, 1.0) {
+        assert!(Instant::now() < deadline, "it came back at {:?}", host.frame());
+        pause(10);
+    }
 }
 
 #[test]

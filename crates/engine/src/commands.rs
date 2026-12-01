@@ -13,7 +13,7 @@ use snappy_platform::Platform;
 
 use crate::caps_lock;
 use crate::log_event::LogEvent;
-use crate::ops::{Shared, history_scope};
+use crate::ops::{Cancel, Shared, history_scope};
 use crate::state::EngineState;
 use crate::workspaces;
 
@@ -51,7 +51,7 @@ fn run<P: Platform + 'static>(shared: &Rc<Shared<P>>, command: Command) -> Resul
     match command {
         Command::BeginRecording | Command::EndRecording => {
             let recording = matches!(command, Command::BeginRecording);
-            shared.cancel_current();
+            shared.cancel(Cancel::AllButWorkspaceChange);
             let mut core = shared.core.borrow_mut();
             core.recording = recording;
             core.end_drag();
@@ -60,7 +60,7 @@ fn run<P: Platform + 'static>(shared: &Rc<Shared<P>>, command: Command) -> Resul
         }
         Command::DeleteWorkspace { workspace } => delete_workspace(shared, &workspace).map_err(Refusal::from),
         Command::SetWorkspacesEnabled { enabled: false } => {
-            shared.cancel_current();
+            shared.cancel(Cancel::All);
             let mut core = shared.core.borrow_mut();
             workspaces::stop(&mut core)
                 .map_err(|error| format!("{error} Turn workspaces off again to retry."))?;
@@ -79,7 +79,7 @@ fn run<P: Platform + 'static>(shared: &Rc<Shared<P>>, command: Command) -> Resul
                     | Command::ExportSettings
             );
             if changes_settings {
-                shared.cancel_current();
+                shared.cancel(Cancel::AllButWorkspaceChange);
             }
             let mut core = shared.core.borrow_mut();
             if changes_settings {
@@ -393,23 +393,16 @@ fn add_workspace<P: Platform>(core: &mut EngineState<P>) -> Result<(), String> {
 
 /// Delete a workspace, moving its windows without closing them.
 fn delete_workspace<P: Platform + 'static>(shared: &Rc<Shared<P>>, id: &str) -> Result<(), String> {
-    shared.cancel_current();
+    shared.cancel(Cancel::All);
     let mut core = shared.core.borrow_mut();
     let mut next = core.settings.clone();
     let Some(destination) = next.remove_workspace(id) else {
         return Ok(());
     };
 
-    let previous = core.settings.clone();
     change(&mut core, |s| *s = next).map_err(|e| format!("Couldn't remove workspace: {e}"))?;
-
-    if let Err(error) = workspaces::remove_workspace(&mut core, id, &destination) {
-        let _ = core.store.save(&previous);
-        core.settings = previous;
-        settings_changed(&mut core);
-        return Err(format!("Couldn't remove workspace: {error}"));
-    }
     drop(core);
+    workspaces::remove_workspace(shared, id, &destination);
     shared.histories.borrow_mut().remove(&history_scope(Some(id)));
     Ok(())
 }

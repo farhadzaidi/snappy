@@ -11,8 +11,8 @@ use snappy_ipc::Command;
 use snappy_platform::{PlatformEvent, WindowId};
 
 use crate::support::{
-    FLOATING, LEFT_ZONE, RIGHT_ZONE, click_away, command, drag, drop_outcomes, event, frame_of, frozen,
-    hotkey_id, live_engine, paths_kept, place, press, release, scenario, settle, shift, side_display,
+    FLOATING, LEFT_ZONE, RIGHT_ZONE, click_away, command, drag, drop_outcomes, edit_window, event, frame_of,
+    frozen, hotkey_id, live_engine, paths_kept, place, press, release, scenario, settle, shift, side_display,
     side_third, snappy, status_text, thirds_on_the_side, undo, with_window, writes_to,
 };
 
@@ -46,7 +46,7 @@ fn zones_show_only_with_the_modifier_after_moving() {
             Some(OverlayCall::Show(..))
         ));
 
-        engine.with_platform(|p| p.windows.get_mut(&WindowId(1)).unwrap().frame.x += 100.0);
+        edit_window(&engine, 1, |window| window.frame.x += 100.0);
         event(
             &engine,
             PlatformEvent::PointerDragged {
@@ -118,7 +118,7 @@ fn sleep_cancels_a_drag() {
         let engine = live_engine("sleep", with_window(Rect::new(300.0, 200.0, 600.0, 400.0)));
         press(&engine, Point::new(500.0, 215.0), shift());
         event(&engine, PlatformEvent::WillSleep);
-        engine.with_platform(|p| p.windows.get_mut(&WindowId(1)).unwrap().frame.x = 0.0);
+        edit_window(&engine, 1, |window| window.frame.x = 0.0);
         event(
             &engine,
             PlatformEvent::PointerUp {

@@ -5,6 +5,13 @@ use std::time::Duration;
 
 /// Accessibility messaging timeout, in seconds, for single elements and writes.
 pub const AX_MESSAGING_TIMEOUT: f32 = 0.25;
+/// Longest a window's sheet check may take in all, one round trip per child. Past it the
+/// app counts as not answering: under the heaviest load measured, reads took about 80 ms,
+/// which leaves room for twelve children, more than a window usually has.
+pub const SHEET_CHECK_LIMIT: Duration = Duration::from_secs(1);
+/// Longest an app's tab scan may take in all. Past it the app counts as not answering, and
+/// what Snappy knew of its tabs stays as it was.
+pub const TAB_SCAN_LIMIT: Duration = Duration::from_millis(500);
 /// Accessibility messaging timeout, in seconds, for listing an app's windows.
 pub const AX_ENUMERATION_TIMEOUT: f32 = 0.15;
 /// Accessibility messaging timeout, in seconds, for listing every window, which journal

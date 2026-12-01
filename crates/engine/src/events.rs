@@ -5,29 +5,36 @@ use snappy_ipc::ToApp;
 use snappy_platform::{Platform, PlatformEvent, TrayCommand};
 use tokio::time::Instant;
 
+use crate::diagnostics::millis;
 use crate::engine::Engine;
 use crate::log_event::LogEvent;
+use crate::ops::Cancel;
 use crate::workspaces::{self, SwitchFocus};
-use crate::{actions, caps_lock, commands, drag, focus, selection, send_to_back};
+use crate::{actions, caps_lock, commands, drag, focus, selection, send_to_back, stale_input};
 
 impl<P: Platform + 'static> Engine<P> {
     /// Handle `event`, which reached the daemon at `received`.
     pub(crate) fn handle_event(&self, event: PlatformEvent, received: Instant) {
         let shared = &self.shared;
+        let waited = Instant::now().saturating_duration_since(received);
         // Pointer motion is too frequent to be useful; presses and releases are kept.
         if !matches!(
             event,
             PlatformEvent::PointerDragged { .. } | PlatformEvent::ModifiersChanged { .. }
         ) {
+            let waited_ms = millis(waited.as_secs_f64()).round();
             shared.core.borrow_mut().trace(
                 LogEvent::Platform,
-                || serde_json::json!({ "received": format!("{event:?}") }),
+                || serde_json::json!({ "received": format!("{event:?}"), "waitedMs": waited_ms }),
             );
         }
         {
             let mut core = shared.core.borrow_mut();
             if send_to_back::cancels_put_back(&event, &core) {
                 send_to_back::cancel_put_back(&mut core);
+            }
+            if stale_input::drop_if_stale(&mut core, &event, waited) {
+                return;
             }
         }
         match event {
@@ -118,7 +125,7 @@ impl<P: Platform + 'static> Engine<P> {
                 core.publish_state();
             }
             PlatformEvent::WillSleep => {
-                shared.cancel_current();
+                shared.cancel(Cancel::AllButWorkspaceChange);
                 shared.core.borrow_mut().end_drag();
             }
             PlatformEvent::OpenAppRequested | PlatformEvent::Tray(TrayCommand::ManageWorkspaces) => {

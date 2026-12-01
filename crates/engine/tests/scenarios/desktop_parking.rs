@@ -7,8 +7,9 @@ use snappy_platform::{PlatformEvent, WindowId, WindowSystem};
 
 use crate::support::{
     FLOATING, LEFT_ZONE, RIGHT_ZONE, all_writes, app_state, command, enable_workspaces, event, frame_of,
-    live_engine, on_parking_desktop, parking_on_a_desktop, paths, paths_kept, relaunched, scenario, settle,
-    stopped_for_restart, switch_to, window_counts, window_one_on_the_parking_desktop, with_window, writes_to,
+    hidden_in_journal, live_engine, on_parking_desktop, parking_on_a_desktop, paths, paths_kept, relaunched,
+    scenario, settle, side_display, stopped_for_restart, switch_to, window_counts,
+    window_one_on_the_parking_desktop, with_window, writes_to,
 };
 
 #[test]
@@ -30,6 +31,20 @@ fn desktop_parking_switches_workspaces_without_moving_windows() {
             1,
             "hidden windows leave the visible list"
         );
+    });
+}
+
+#[test]
+fn desktop_parking_leaves_parked_windows_alone_on_a_display_change() {
+    scenario(|| async {
+        let engine = window_one_on_the_parking_desktop("desktop-displays").await;
+        let before = all_writes(&engine).len();
+        engine.with_platform(|p| p.displays.push(side_display()));
+        event(&engine, PlatformEvent::DisplaysChanged);
+        settle(&engine).await;
+        assert_eq!(all_writes(&engine).len(), before, "nothing moved");
+        assert!(on_parking_desktop(&engine, 1));
+        assert_eq!(frame_of(&engine, 1), LEFT_ZONE);
     });
 }
 
@@ -94,7 +109,7 @@ fn desktop_parking_quitting_brings_windows_back_from_the_parking_desktop_at_thei
         engine.shutdown();
         assert!(!on_parking_desktop(&engine, 1));
         assert_eq!(frame_of(&engine, 1), LEFT_ZONE, "at its saved frame");
-        assert!(!paths_kept(name).journal().exists());
+        assert!(hidden_in_journal(name).is_empty(), "nothing is still hidden");
     });
 }
 
@@ -112,7 +127,7 @@ fn desktop_parking_recovery_leaves_windows_the_user_brought_back() {
         let engine = relaunched(name, platform);
         assert_eq!(frame_of(&engine, 1), LEFT_ZONE);
         assert_eq!(writes_to(&engine, 1), 0, "its frame alone doesn't make it parked");
-        assert!(!paths_kept(name).journal().exists());
+        assert!(hidden_in_journal(name).is_empty(), "nothing is still hidden");
     });
 }
 

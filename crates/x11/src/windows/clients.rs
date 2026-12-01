@@ -40,7 +40,7 @@ pub struct Windows {
     pub(super) conn: Arc<RustConnection>,
     pub(super) screen: ScreenInfo,
     pub(super) atoms: Atoms,
-    shared: Arc<Shared>,
+    pub(super) shared: Arc<Shared>,
 }
 
 impl Windows {

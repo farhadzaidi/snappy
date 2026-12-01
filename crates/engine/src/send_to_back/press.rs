@@ -88,6 +88,12 @@ pub(crate) fn released<P: Platform + 'static>(shared: &Rc<Shared<P>>, at: Instan
     }
 }
 
+/// A press dropped for waiting too long replaces the press under way, as handling it would
+/// have, so that press's release, when it comes, makes nothing a hold.
+pub(crate) fn forget_press<P: Platform>(core: &mut EngineState<P>) {
+    core.sending_to_back.press = None;
+}
+
 /// A reported focus change: the window the last press sent back is no longer what focus is
 /// reported on, or focus moved on, so the next press sends the focused window.
 pub(crate) fn focus_changed<P: Platform>(core: &mut EngineState<P>) {

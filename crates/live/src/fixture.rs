@@ -205,6 +205,14 @@ impl Fixture {
         Ok(self.request(&Request::Focused)?.focused)
     }
 
+    pub fn minimize(&mut self, id: &str, on: bool) -> Result<(), String> {
+        self.request(&Request::Minimize {
+            id: id.to_owned(),
+            on,
+        })
+        .map(drop)
+    }
+
     pub fn full_screen(&mut self, id: &str, on: bool) -> Result<(), String> {
         self.request(&Request::FullScreen {
             id: id.to_owned(),
@@ -238,6 +246,12 @@ impl Fixture {
         self.request(&follow(true))?;
         pause(SPACE_MOVE_MS);
         self.framed(&follow(false))
+    }
+
+    /// Make the fixture answer each request about `wait_ms` late, as an app starved of CPU
+    /// does; 0 lets it answer at once again.
+    pub fn starve(&mut self, wait_ms: u64) -> Result<(), String> {
+        self.request(&Request::Starve { wait_ms }).map(drop)
     }
 
     pub fn close(&mut self, id: &str) -> Result<(), String> {

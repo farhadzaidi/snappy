@@ -137,6 +137,22 @@ impl AxElement {
         self.typed::<CFBoolean>(name).map(|value| value.as_bool())
     }
 
+    /// A boolean attribute, `None` when the element has no such value. Only an app that
+    /// didn't answer in time is an error, so a timeout never reads as an answer.
+    pub fn answered_bool(&self, name: &'static str) -> Result<Option<bool>, AxError> {
+        Ok(answered(self.attribute(name))?
+            .and_then(|value| value.downcast::<CFBoolean>().ok())
+            .map(|value| value.as_bool()))
+    }
+
+    /// A string attribute, `None` when the element has no such value; only a timeout is an
+    /// error.
+    pub fn answered_string(&self, name: &'static str) -> Result<Option<String>, AxError> {
+        Ok(answered(self.attribute(name))?
+            .and_then(|value| value.downcast::<CFString>().ok())
+            .map(|value| value.to_string()))
+    }
+
     pub fn string_attribute(&self, name: &'static str) -> Option<String> {
         self.typed::<CFString>(name).map(|value| value.to_string())
     }
@@ -147,13 +163,28 @@ impl AxElement {
         Some(element)
     }
 
-    /// An array of elements, such as `AXWindows` or `AXChildren`.
-    pub fn elements_attribute(&self, name: &'static str) -> Result<Vec<AxElement>, AxError> {
+    /// An array of elements, such as `AXWindows` or `AXChildren`, each set to answer within
+    /// `timeout` seconds; elements fresh from Accessibility would wait the system's default.
+    pub fn elements_attribute(&self, name: &'static str, timeout: f32) -> Result<Vec<AxElement>, AxError> {
         let value = self.attribute(name)?;
         let array = value.downcast::<CFArray>().map_err(|_| AxError::FAILURE)?;
         // SAFETY: an opaque array holds CF objects.
         let array = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(array) };
-        Ok(array.to_vec().into_iter().filter_map(Self::from_value).collect())
+        let elements: Vec<AxElement> = array.to_vec().into_iter().filter_map(Self::from_value).collect();
+        for element in &elements {
+            element.set_timeout(timeout);
+        }
+        Ok(elements)
+    }
+
+    /// Whether the attribute can be written; only an app that didn't answer in time is an
+    /// error.
+    pub fn answered_settable(&self, name: &'static str) -> Result<bool, AxError> {
+        let name = CFString::from_static_str(name);
+        let mut settable = 0;
+        // SAFETY: valid element, name, and out-pointer.
+        let code = unsafe { AXUIElementIsAttributeSettable(self.as_ptr(), &name, &mut settable) };
+        Ok(answered(AxError::check(code))?.is_some() && settable != 0)
     }
 
     pub fn is_settable(&self, name: &'static str) -> bool {
@@ -181,9 +212,10 @@ impl AxElement {
     }
 
     /// Position and size in one round trip, falling back to two reads for apps that
-    /// don't support batched reads.
+    /// don't support batched reads. An app that didn't answer the batched read isn't asked
+    /// twice more.
     pub fn frame(&self) -> Result<Rect, AxError> {
-        if let Some(frame) = self.batched_frame() {
+        if let Some(frame) = answered(self.batched_frame())?.flatten() {
             return Ok(frame);
         }
         let position = self.attribute(names::POSITION)?;
@@ -191,7 +223,7 @@ impl AxElement {
         value::read_frame(&position, &size).ok_or(AxError::FAILURE)
     }
 
-    fn batched_frame(&self) -> Option<Rect> {
+    fn batched_frame(&self) -> Result<Option<Rect>, AxError> {
         let position = CFString::from_static_str(names::POSITION);
         let size = CFString::from_static_str(names::SIZE);
         let names = CFArray::<CFString>::from_objects(&[&position, &size]);
@@ -200,13 +232,18 @@ impl AxElement {
         let code = unsafe {
             AXUIElementCopyMultipleAttributeValues(self.as_ptr(), names.as_opaque(), 0, &mut values)
         };
-        AxError::check(code).ok()?;
+        AxError::check(code)?;
         // SAFETY: on success the copy function stored a +1 reference, owned from here on.
-        let values = NonNull::new(values.cast_mut()).map(|raw| unsafe { CFRetained::from_raw(raw) })?;
+        let Some(values) = NonNull::new(values.cast_mut()).map(|raw| unsafe { CFRetained::from_raw(raw) })
+        else {
+            return Ok(None);
+        };
         // SAFETY: the array holds one CF object per requested attribute.
         let values = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(values) };
-        let (position, size) = (values.get(0)?, values.get(1)?);
-        value::read_frame(&position, &size)
+        Ok(values
+            .get(0)
+            .zip(values.get(1))
+            .and_then(|(position, size)| value::read_frame(&position, &size)))
     }
 
     pub fn set_position(&self, origin: Point) -> Result<(), AxError> {
@@ -217,5 +254,31 @@ impl AxElement {
     pub fn set_size(&self, size: Size) -> Result<(), AxError> {
         let value = value::size(size).ok_or(AxError::FAILURE)?;
         self.set_attribute(names::SIZE, &value)
+    }
+}
+
+/// A read's value, `None` for any failure but a timeout, which stays an error: an app that
+/// didn't answer never reads as an answer.
+pub fn answered<T>(read: Result<T, AxError>) -> Result<Option<T>, AxError> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.is_timeout() => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_timeout_keeps_a_read_from_answering() {
+        assert_eq!(answered(Ok(3)), Ok(Some(3)));
+        assert_eq!(
+            answered::<i32>(Err(AxError::CANNOT_COMPLETE)),
+            Err(AxError::CANNOT_COMPLETE)
+        );
+        assert_eq!(answered::<i32>(Err(AxError::NO_VALUE)), Ok(None));
+        assert_eq!(answered::<i32>(Err(AxError::INVALID_UI_ELEMENT)), Ok(None));
     }
 }

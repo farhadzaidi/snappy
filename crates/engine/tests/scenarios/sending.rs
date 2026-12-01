@@ -106,3 +106,20 @@ fn send_moves_the_focused_window_only_from_the_active_workspace() {
         assert_eq!(writes_to(&engine, 9), written);
     });
 }
+
+#[test]
+fn focus_after_a_send_passes_a_window_that_closed_and_takes_another_of_its_app() {
+    scenario(|| async {
+        let mut fake = two_zoned_windows();
+        fake.open(3, FakeWindow::new("com.example.browser", 200, FLOATING));
+        let engine = live_engine("send-focus-past-closed", fake);
+        enable_workspaces(&engine);
+        for window in [2, 3, 1] {
+            focus(&engine, window);
+        }
+        engine.with_platform(|p| p.windows.remove(&WindowId(3)));
+        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
+        settle(&engine).await;
+        assert_eq!(focused(&engine), Some(WindowId(2)));
+    });
+}

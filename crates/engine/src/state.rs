@@ -29,6 +29,7 @@ use crate::focus::FocusFlash;
 use crate::marks::Marks;
 use crate::selection::Selection;
 use crate::send_to_back::SendingToBack;
+use crate::stale_input::Stall;
 use crate::store::{Paths, SettingsStore};
 use crate::workspaces::WorkspaceController;
 
@@ -103,6 +104,7 @@ pub(crate) struct EngineState<P> {
     pub marks: Marks,
     pub caps_lock: CapsLockController,
     pub sending_to_back: SendingToBack,
+    pub stall: Stall,
 }
 
 impl<P: Platform> EngineState<P> {
@@ -149,10 +151,19 @@ impl<P: Platform> EngineState<P> {
             marks: Marks::default(),
             caps_lock: CapsLockController::default(),
             sending_to_back: SendingToBack::default(),
+            stall: Stall::default(),
         }
     }
 
     pub fn platform_name(&self) -> Os {
         self.capabilities.platform
+    }
+
+    /// Claim `window` for the user until the operation in flight ends, which then leaves it
+    /// alone.
+    pub fn protect(&mut self, window: WindowId) {
+        if self.op_in_flight && !self.protected.contains(&window) {
+            self.protected.push(window);
+        }
     }
 }

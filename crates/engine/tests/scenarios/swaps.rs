@@ -11,10 +11,10 @@ use snappy_ipc::Command;
 use snappy_platform::{Caption, OverlayScene, PlatformEvent, WindowId};
 
 use crate::support::{
-    FLOATING, LEFT_ZONE, RIGHT_ZONE, click_away, command, drag, drop_outcomes, drop_records, event,
-    floating_over_the_left_zone, frame_of, frozen, hotkey_id, inactive_window_in_the_right_zone, live_engine,
-    logged, paths_kept, place, press, press_on, release, scenario, settle, shift, side_display, side_third,
-    snappy, status_text, thirds_on_the_side, two_zoned_windows, undo, with_window,
+    FLOATING, LEFT_ZONE, RIGHT_ZONE, click_away, command, drag, drop_outcomes, drop_records, edit_window,
+    event, floating_over_the_left_zone, frame_of, frozen, hotkey_id, inactive_window_in_the_right_zone,
+    live_engine, logged, paths_kept, place, press, press_on, release, scenario, settle, shift, side_display,
+    side_third, snappy, status_text, thirds_on_the_side, two_zoned_windows, undo, with_window,
 };
 
 #[test]
@@ -242,7 +242,7 @@ fn the_overlay_names_only_the_swap_keys_reversal_and_outlines_the_source_only_fo
         stack_on_top(&engine);
         press(&engine, Point::new(212.0, 52.0), shift());
         let dragged = LEFT_ZONE.with_origin(Point::new(800.0, 385.0));
-        engine.with_platform(|p| p.windows.get_mut(&WindowId(1)).unwrap().frame = dragged);
+        edit_window(&engine, 1, |window| window.frame = dragged);
         let at = Point::new(1000.0, 400.0);
         let scene = || match engine.with_platform(|p| p.last_overlay().cloned()) {
             Some(OverlayCall::Show(_, scene)) => scene,
@@ -275,7 +275,7 @@ fn the_overlay_names_only_the_swap_keys_reversal_and_outlines_the_source_only_fo
             },
         );
         press_on(&engine, Point::new(1000.0, 52.0), shift(), WindowId(2));
-        engine.with_platform(|p| p.windows.get_mut(&WindowId(2)).unwrap().frame = dragged);
+        edit_window(&engine, 2, |window| window.frame = dragged);
         event(&engine, PlatformEvent::PointerDragged { at, mods: shift() });
         assert!(unmarked(&scene()), "swapping is the setting's own action");
         event(&engine, PlatformEvent::ModifiersChanged { at, mods: inverted() });
@@ -299,7 +299,7 @@ fn a_press_reported_once_the_move_began_swaps_with_the_frame_from_before_it() {
         // the window has moved on with the pointer.
         let engine = live_engine("swap-pressed-frame", floating_over_the_left_zone(LEFT_ZONE));
         let moved = FLOATING.with_origin(Point::new(FLOATING.x - 100.0, FLOATING.y + 40.0));
-        engine.with_platform(|p| p.windows.get_mut(&WindowId(1)).unwrap().frame = moved);
+        edit_window(&engine, 1, |window| window.frame = moved);
         event(
             &engine,
             PlatformEvent::PointerDown {

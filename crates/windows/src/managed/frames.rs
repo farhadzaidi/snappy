@@ -23,6 +23,26 @@ impl Borders {
         }
     }
 
+    /// The borders a window measured while minimized has once restored. Minimized, it shows
+    /// only its title bar, which has no border below it; the resize border is the same on
+    /// each side.
+    pub fn restored(self) -> Borders {
+        Borders {
+            bottom: self.left,
+            ..self
+        }
+    }
+
+    /// The visible frame of a window whose window rectangle is `window`.
+    pub fn visible_frame(&self, window: Rect) -> Rect {
+        Rect::new(
+            window.x + self.left,
+            window.y + self.top,
+            window.width - self.left - self.right,
+            window.height - self.top - self.bottom,
+        )
+    }
+
     /// Where the window rectangle goes so the visible frame starts at `origin`.
     pub fn window_origin(&self, origin: Point) -> Point {
         Point::new(origin.x - self.left, origin.y - self.top)
@@ -74,6 +94,24 @@ mod tests {
         assert_eq!(
             borders.window_size(Size::new(940.0, 1020.0)),
             Size::new(954.0, 1027.0)
+        );
+    }
+
+    #[test]
+    fn a_minimized_window_gets_back_the_border_below_its_title_bar() {
+        // As Windows 11 measures a window minimized and restored.
+        let minimized = Borders::between(
+            Rect::new(-32000.0, -32000.0, 160.0, 28.0),
+            Rect::new(-31993.0, -32000.0, 146.0, 28.0),
+        );
+        let restored = Borders::between(
+            Rect::new(300.0, 200.0, 700.0, 500.0),
+            Rect::new(307.0, 200.0, 686.0, 493.0),
+        );
+        assert_eq!(minimized.restored(), restored);
+        assert_eq!(
+            restored.visible_frame(Rect::new(300.0, 200.0, 700.0, 500.0)),
+            Rect::new(307.0, 200.0, 686.0, 493.0)
         );
     }
 

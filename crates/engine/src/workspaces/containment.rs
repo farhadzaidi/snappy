@@ -10,6 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use std::time::Duration;
 
+use snappy_core::error::WindowError;
+use snappy_core::workspace::{Goal, is_parked};
 use snappy_platform::{Platform, WindowId};
 
 use crate::debug_log::Level;
@@ -17,12 +19,14 @@ use crate::log_event::LogEvent;
 use crate::ops::Shared;
 use crate::state::EngineState;
 
-use super::core_io::CoreIo;
+use super::access::Access;
+use super::journal::save_journal;
+use super::visiting::{Visited, visit_now};
 
 /// Park a revealed window again at most this often, in seconds.
 const CONTAINMENT_INTERVAL: f64 = 1.0;
 /// Try a window that wouldn't hide once more after this long.
-const CONTAINMENT_RETRY: Duration = Duration::from_secs(1);
+pub const CONTAINMENT_RETRY: Duration = Duration::from_secs(1);
 
 /// What containment is waiting on, and what it has told the user.
 #[derive(Default)]
@@ -55,22 +59,31 @@ enum Outcome {
     Showing,
 }
 
-/// A window moved: park it again when it belongs to a workspace that isn't showing.
+/// A window moved: park it again when it belongs to a workspace that isn't showing, and show
+/// it again when it's hidden though its workspace shows.
 pub(crate) fn window_moved<P: Platform + 'static>(shared: &Rc<Shared<P>>, window: WindowId) {
     let outcome = {
         let mut core = shared.core.borrow_mut();
         let workspaces = &core.workspaces;
-        if !workspaces.is_running()
-            || workspaces.focus.is_changing()
-            || !workspaces.is_inactive(window)
-            || workspaces.is_hidden_tab(window)
-            || !core.platform.on_managed_desktop()
-        {
+        if !workspaces.is_running() || workspaces.is_hidden_tab(window) {
             return;
         }
-        if core.workspaces.display_update_pending {
-            core.workspaces.containment.held.insert(window);
+        if workspaces.change_running() {
+            return leave_to_change(&mut core, window);
+        }
+        if !core.platform.on_managed_desktop() {
             return;
+        }
+        // Where a window shows can't be judged against displays that are going out of date;
+        // the display update looks at every window once they settle.
+        if core.workspaces.display_update_pending {
+            if core.workspaces.is_inactive(window) {
+                core.workspaces.containment.held.insert(window);
+            }
+            return;
+        }
+        if !core.workspaces.is_inactive(window) {
+            return show_if_hidden(&mut core, window);
         }
         let now = core.platform.now();
         let containment = &core.workspaces.containment;
@@ -88,41 +101,58 @@ pub(crate) fn window_moved<P: Platform + 'static>(shared: &Rc<Shared<P>>, window
     }
 }
 
-/// Park again, one by one, every window of a workspace that isn't showing that the
-/// platform has shown. Returns how many were hidden again and how many wait for a retry.
-pub(super) fn contain_all<P: Platform + 'static>(shared: &Rc<Shared<P>>) -> (usize, usize) {
-    let (hidden_again, showing) = {
-        let mut core = shared.core.borrow_mut();
-        core.workspaces.containment.held.clear();
-        let inactive: Vec<WindowId> = core
-            .workspaces
-            .session
-            .as_ref()
-            .map(|session| {
-                session
-                    .members()
-                    .keys()
-                    .copied()
-                    .filter(|window| session.is_inactive(*window) && !session.is_hidden_tab(*window))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let mut hidden_again = 0;
-        let mut showing = Vec::new();
-        for window in inactive {
-            match attempt(&mut core, window, 1) {
-                Outcome::Hidden => {}
-                Outcome::HiddenAgain => hidden_again += 1,
-                Outcome::Showing => showing.push(window),
-            }
-        }
-        (hidden_again, showing)
-    };
-    let retrying = showing.len();
-    if !showing.is_empty() {
-        retry_later(shared, showing);
+/// While a change runs, a window that moved is only marked to be looked at again: by the
+/// change if it hasn't visited it since, else after it. Snappy's own moves are reported
+/// meanwhile too, and a visit outside the change would ignore what it honors, such as a
+/// window the user has their hand on.
+fn leave_to_change<P: Platform>(core: &mut EngineState<P>, window: WindowId) {
+    if let Some(session) = core.workspaces.session.as_mut() {
+        session.mark_moved(window);
     }
-    (hidden_again, retrying)
+}
+
+/// A window of the active workspace moved. One recorded hidden, as when it's un-minimized,
+/// is shown. One recorded shown that a hide was ever sent to may have been hidden by that
+/// hide landing late; one read tells, and it's shown again if so. One that can't be read or
+/// shown waits to be looked at again, so the next change, or switching to its workspace
+/// again, shows it.
+fn show_if_hidden<P: Platform>(core: &mut EngineState<P>, window: WindowId) {
+    let Some(member) = core
+        .workspaces
+        .session
+        .as_ref()
+        .and_then(|session| session.member(window))
+    else {
+        return;
+    };
+    let hidden = if member.parked.is_some() {
+        Ok(true)
+    } else if member.pending.is_empty() {
+        Ok(false)
+    } else {
+        looks_hidden(core, window)
+    };
+    if hidden == Ok(false) {
+        return;
+    }
+    core.with_session(|core, session| {
+        let shown = hidden.is_ok()
+            && visit_now(core, session, &mut Access::default(), window, Goal::Reconcile).is_settled();
+        if !shown {
+            session.mark_unchecked(window);
+        }
+        save_journal(core, session);
+    });
+}
+
+/// Whether `window` looks hidden now: on the parking desktop, or showing at most a sliver.
+fn looks_hidden<P: Platform>(core: &mut EngineState<P>, window: WindowId) -> Result<bool, WindowError> {
+    let policy = core.capabilities.parking;
+    if !policy.moves_windows() {
+        return Ok(core.platform.state(window)?.on_parking_desktop);
+    }
+    let displays = core.display_frames();
+    Ok(is_parked(policy, core.platform.frame(window)?, &displays, false))
 }
 
 /// The display update parked every window again, so none is left revealed.
@@ -161,7 +191,10 @@ pub(super) fn forget<P: Platform>(core: &mut EngineState<P>, window: WindowId) {
 
 /// Try `windows` once more after `CONTAINMENT_RETRY`, and tell the user about those still
 /// showing then.
-fn retry_later<P: Platform + 'static>(shared: &Rc<Shared<P>>, windows: Vec<WindowId>) {
+pub(super) fn retry_later<P: Platform + 'static>(shared: &Rc<Shared<P>>, windows: Vec<WindowId>) {
+    if windows.is_empty() {
+        return;
+    }
     shared
         .core
         .borrow_mut()
@@ -177,6 +210,10 @@ fn retry_later<P: Platform + 'static>(shared: &Rc<Shared<P>>, windows: Vec<Windo
         for window in windows {
             // Closed meanwhile, or left for the display update or a resume to hide.
             if !core.workspaces.containment.retrying.remove(&window) || !core.workspaces.is_running() {
+                continue;
+            }
+            if core.workspaces.change_running() {
+                leave_to_change(&mut core, window);
                 continue;
             }
             if core.workspaces.display_update_pending {
@@ -197,28 +234,26 @@ fn retry_later<P: Platform + 'static>(shared: &Rc<Shared<P>>, windows: Vec<Windo
 /// Park `window` again where the current displays put parked windows, and log the outcome.
 /// `attempt` counts the tries for this reveal.
 fn attempt<P: Platform>(core: &mut EngineState<P>, window: WindowId, attempt: u32) -> Outcome {
-    let Some(mut session) = core.workspaces.session.take() else {
+    let now = core.platform.now();
+    let tried = core.with_session(|core, session| {
+        core.workspaces.containment.tried_at.insert(window, now);
+        let visited = visit_now(core, session, &mut Access::default(), window, Goal::Reconcile);
+        save_journal(core, session);
+        (visited, session.active().to_owned(), session.members().len())
+    });
+    let Some((visited, active, count)) = tried else {
         return Outcome::Hidden;
     };
-    let now = core.platform.now();
-    core.workspaces.containment.tried_at.insert(window, now);
-    let displays = core.display_frames();
-    let result = {
-        let mut io = CoreIo::new(&mut *core);
-        session.contain(window, &displays, &mut io)
-    };
-    let active = session.active().to_owned();
-    let count = session.members().len();
-    core.workspaces.session = Some(session);
 
-    let (outcome, error) = match result {
-        Ok(false) => (Outcome::Hidden, None),
-        Ok(true) => {
+    let (outcome, error) = match visited {
+        Visited::Placed { moved: true } => {
             core.diagnostics
                 .record_lifecycle(now, "containedRevealedWindow", false, Some(active), count);
             (Outcome::HiddenAgain, None)
         }
-        Err(error) => (Outcome::Showing, Some(error.to_string())),
+        Visited::Placed { moved: false } | Visited::Closed | Visited::Skipped => (Outcome::Hidden, None),
+        Visited::Left(why) => (Outcome::Showing, Some(why.name().to_owned())),
+        Visited::Unsaved(error) => (Outcome::Showing, Some(error.to_string())),
     };
     if outcome != Outcome::Showing {
         stop_reporting(core, window);

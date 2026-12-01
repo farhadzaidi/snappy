@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use snappy_core::keys::Os;
 use snappy_core::settings::{Settings, SettingsError};
 
-use super::atomic_write::write_atomic;
+use super::atomic_write::{Durability, write_atomic};
 
 /// The settings file. After a failed load it refuses every save, so an unreadable file
 /// is never replaced.
@@ -49,7 +49,7 @@ impl SettingsStore {
             return Err(SettingsError::Protected);
         }
         let bytes = settings.to_json()?;
-        write_atomic(&self.path, &bytes, false).map_err(|_| SettingsError::Unwritable)
+        write_atomic(&self.path, &bytes, false, Durability::PowerLoss).map_err(|_| SettingsError::Unwritable)
     }
 }
 

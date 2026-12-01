@@ -10,5 +10,5 @@ mod put_back;
 mod raising;
 mod sends;
 
-pub(crate) use press::{SendingToBack, focus_changed, pressed, released};
+pub(crate) use press::{SendingToBack, focus_changed, forget_press, pressed, released};
 pub(crate) use put_back::{cancel_put_back, cancels_put_back};

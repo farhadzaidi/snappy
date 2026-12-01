@@ -13,7 +13,7 @@ use snappy_platform::{Caption, Platform, WindowId};
 
 use crate::diagnostics::DropRecord;
 use crate::log_event::LogEvent;
-use crate::ops::{Shared, SnapRequest, SwapMove, run_snap, run_swap};
+use crate::ops::{Cancel, Shared, SnapRequest, SwapMove, run_snap, run_swap};
 use crate::outcome::Outcome;
 use crate::state::{DragSession, EngineState};
 
@@ -31,7 +31,7 @@ pub(crate) fn pointer_down<P: Platform + 'static>(
         }
         protect_pressed_windows(&mut core, at, window);
     }
-    shared.cancel_current();
+    shared.cancel(Cancel::AllButWorkspaceChange);
 
     let mut core = shared.core.borrow_mut();
     core.set_preview(None);
@@ -47,9 +47,7 @@ pub(crate) fn pointer_down<P: Platform + 'static>(
             // A press reported once the move is under way names the frame from the same
             // moment as `at`; the window has moved since.
             let frame = pressed_frame.unwrap_or(now);
-            if !core.protected.contains(&id) && core.op_in_flight {
-                core.protected.push(id);
-            }
+            core.protect(id);
             let modifier_held = mods.contains(drag_modifier(&core));
             core.drag = DragSession::Tracking {
                 window: id,

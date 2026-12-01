@@ -8,9 +8,9 @@ use tokio::time::Instant;
 
 use super::support::{
     PAST_HOLD, focused_windows, frontmost, hold, let_go, logging_engine, lowering, press, put_back,
-    send_to_back_key, sent, stack, three_stacked,
+    send_to_back_key, sent, stack, three_cascaded, three_stacked,
 };
-use crate::support::{command, event, live_engine, scenario, status_text};
+use crate::support::{TOO_LONG, command, event, event_that_waited, live_engine, scenario, status_text};
 
 #[test]
 fn only_sending_to_the_back_reports_its_release() {
@@ -139,5 +139,27 @@ fn caps_lock_as_the_snappy_key_presses_and_holds_alike_and_never_toggles() {
         assert_eq!(put_back(name), [2]);
         assert_eq!(frontmost(&engine), 2);
         assert_eq!(engine.with_platform(|p| p.caps_lock_toggles), 0);
+    });
+}
+
+#[test]
+fn a_dropped_press_doesnt_make_an_old_press_a_hold() {
+    scenario(|| async {
+        let name = "send-to-back-stale-press";
+        let engine = logging_engine(name, three_cascaded());
+        let id = send_to_back_key(&engine);
+        event(&engine, PlatformEvent::HotKey(id));
+        engine.idle().await;
+        assert_eq!(sent(name).len(), 1);
+        // Its release went unheard, and the next press waited too long.
+        event_that_waited(&engine, PlatformEvent::HotKey(id), TOO_LONG);
+        tokio::time::sleep(PAST_HOLD).await;
+        event(&engine, PlatformEvent::HotKeyReleased(id));
+        engine.idle().await;
+        assert_eq!(sent(name).len(), 1, "the late press was dropped");
+        assert!(
+            put_back(name).is_empty(),
+            "and the first press isn't taken for a hold"
+        );
     });
 }

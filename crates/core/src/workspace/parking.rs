@@ -6,6 +6,10 @@ const SLIVER: f64 = 1.1;
 const OFF_SCREEN_MARGIN: f64 = 64.0;
 /// A window this close to its parking position counts as parked.
 const PARKED_TOLERANCE: f64 = 4.0;
+/// The strip along a window's top that holds its title bar, with the usual decorations.
+const TITLE_BAR_HEIGHT: f64 = 24.0;
+/// How wide a part of a title bar the user needs to grab it.
+const GRAB_WIDTH: f64 = 40.0;
 
 /// How a platform hides workspace windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,18 +82,32 @@ fn off_screen(size: Size, displays: &[Rect]) -> Point {
 }
 
 /// True when a window at `frame` is parked. `on_parking_desktop` is what the platform
-/// reports, and decides alone under desktop parking.
+/// reports, and decides alone under desktop parking. Where parking moves windows, a window
+/// is parked when it shows at most a sliver on every display, wherever that is: a spot
+/// parked at for an earlier arrangement of displays counts too, and so does any window
+/// the user can't reach.
 pub fn is_parked(policy: ParkingPolicy, frame: Rect, displays: &[Rect], on_parking_desktop: bool) -> bool {
     if !policy.moves_windows() {
         return on_parking_desktop;
     }
-    parking_origin(policy, frame, displays).is_some_and(|origin| sits_at(frame, origin))
+    !displays.is_empty() && shows_only_a_sliver(frame, displays)
+}
+
+/// True when a window at `frame` shows more than a sliver on one of `displays`; never when no
+/// display is known.
+pub(super) fn shows_on(frame: Rect, displays: &[Rect]) -> bool {
+    !displays.is_empty() && !shows_only_a_sliver(frame, displays)
 }
 
 /// True when a window at `frame` sits at `origin`, within what parking and returning leave
 /// it off by.
 pub fn sits_at(frame: Rect, origin: Point) -> bool {
-    (frame.x - origin.x).abs() < PARKED_TOLERANCE && (frame.y - origin.y).abs() < PARKED_TOLERANCE
+    same_spot(frame.origin(), origin)
+}
+
+/// True when two parking spots are the same, within what parking leaves a window off by.
+pub(super) fn same_spot(a: Point, b: Point) -> bool {
+    (a.x - b.x).abs() < PARKED_TOLERANCE && (a.y - b.y).abs() < PARKED_TOLERANCE
 }
 
 /// True when two windows have the same size, within the same allowance.
@@ -115,6 +133,17 @@ pub fn reachable(frame: Rect, areas: &[Rect]) -> Rect {
     frame.with_origin(Point::new(x, y))
 }
 
+/// True when enough of `frame`'s title bar is in a work area for the user to grab it and
+/// move the window.
+pub(super) fn title_bar_reachable(frame: Rect, areas: &[Rect]) -> bool {
+    let bar = Rect::new(frame.x, frame.y, frame.width, TITLE_BAR_HEIGHT.min(frame.height));
+    let width = GRAB_WIDTH.min(bar.width);
+    areas.iter().any(|area| {
+        bar.intersection(*area)
+            .is_some_and(|part| part.width >= width && part.height >= bar.height / 2.0)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +161,36 @@ mod tests {
             &[MAIN],
             false
         ));
+    }
+
+    #[test]
+    fn any_window_showing_only_a_sliver_counts_as_parked() {
+        let parked = |frame| is_parked(ParkingPolicy::OffScreen, frame, &[MAIN], false);
+        assert!(
+            parked(Rect::new(-2000.0, 0.0, 800.0, 600.0)),
+            "off screen, wherever"
+        );
+        assert!(
+            parked(Rect::new(1439.0, 120.0, 800.0, 600.0)),
+            "a one-point sliver"
+        );
+        assert!(
+            !parked(Rect::new(1400.0, 120.0, 800.0, 600.0)),
+            "mostly off screen but reachable"
+        );
+        assert!(!parked(WINDOW));
+        assert!(!is_parked(ParkingPolicy::OffScreen, WINDOW, &[], false));
+    }
+
+    #[test]
+    fn a_frame_shows_on_known_displays_only() {
+        assert!(shows_on(WINDOW, &[MAIN]));
+        assert!(
+            !shows_on(Rect::new(1439.0, 120.0, 800.0, 600.0), &[MAIN]),
+            "a sliver"
+        );
+        assert!(!shows_on(Rect::new(-32000.0, -32000.0, 160.0, 28.0), &[MAIN]));
+        assert!(!shows_on(WINDOW, &[]), "no display known");
     }
 
     #[test]
@@ -172,5 +231,20 @@ mod tests {
     fn reachable_pulls_windows_into_the_best_area() {
         let moved = reachable(Rect::new(1300.0, 850.0, 400.0, 300.0), &[MAIN]);
         assert_eq!(moved, Rect::new(1040.0, 600.0, 400.0, 300.0));
+    }
+
+    #[test]
+    fn a_title_bar_is_in_reach_while_enough_of_it_is_in_a_work_area() {
+        let area = Rect::new(0.0, 25.0, 1440.0, 875.0);
+        let reach = |x: f64, y: f64| title_bar_reachable(Rect::new(x, y, 800.0, 600.0), &[area]);
+        assert!(reach(100.0, 80.0));
+        assert!(
+            reach(1300.0, 600.0),
+            "mostly off the display, its bar still in reach"
+        );
+        assert!(!reach(1420.0, 300.0), "too little of the bar to grab");
+        assert!(!reach(100.0, -200.0), "above the display");
+        assert!(!reach(100.0, 890.0), "the bar under the bottom edge");
+        assert!(!reach(100.0, 0.0), "the bar behind the menu bar");
     }
 }

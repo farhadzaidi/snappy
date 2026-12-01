@@ -14,7 +14,7 @@ On macOS, other apps' windows are reached through Accessibility, the API screen 
 
 **Which windows are on screen** comes from matching each app's windows against the window server's list, by owner and bounds. Only apps the list shows a window of are asked, and each window's frame is asked first, since every question is a round trip to the app and the frame alone rules out the windows on other Spaces. That list gives each window's owner, number, layer, and bounds, never its name. It runs front to back, so the visible windows come in its order. An app's windows with the same frame can't be told apart in it: they count only when the list shows that many of them, as when they're stacked in one zone, and take its places for that frame in the order Accessibility lists them, the app's own front to back. So another app's window stacked between them stays between them.
 
-**Hung apps** can't hold Snappy up for long: every Accessibility call has a short timeout (`src/thresholds.rs`).
+**Hung apps** can't hold Snappy up for long: every Accessibility call has a short timeout (`src/thresholds.rs`), and one that runs out is reported as the app not responding, never read as an answer such as "not full screen" or "no windows". Checking a window for a sheet asks each of its children, so it gets a second in all; an app slower than that counts as not responding. A frame read that times out isn't asked again a different way. Listing the windows of an app Snappy hasn't met, to add them to a workspace, stops once it runs past the time the engine gives it or any read of a window times out, and the app counts as not responding, so it's listed again the next time it has focus instead of some of its windows being left out.
 
 **Focusing** a window raises it and makes it its app's main and focused window, and only then activates the app. Activating brings the app's main window forward, so activating first would bring whichever window was main forward too, and sending a window to the back would raise one more window than it means to.
 
@@ -74,7 +74,9 @@ Every change of Space or display starts a new visit (`src/space_visits.rs`), cou
 
 A group never gets more tabs than its tab bar holds. When more windows fit a group than it has room for, none of them joins, since they can't be told apart. A window shown on its own leaves its group, and a group whose tab bar goes away lets all its tabs go.
 
-The engine then moves each group as one window. It logs each window that starts or stops counting as a hidden tab as `tabsChanged`, with the evidence and the group's tab count. Focus shortcuts don't ask about tab groups: a window Accessibility lists as showing can always be focused.
+The engine asks one app at a time, and then moves each group as one window. It logs each window that starts or stops counting as a hidden tab as `tabsChanged`, with the evidence and the group's tab count.
+
+A tab scan is many round trips to the app, so it gets half a second in all (`TAB_SCAN_LIMIT`), and any read that times out stops it. A scan cut short is reported as the app not responding, never as "no tabs", and leaves what Snappy remembers of the app's groups as it was: every read comes before anything is remembered. The engine then keeps what it knew of that app's groups and logs `tabsUnread`. Focus shortcuts don't ask about tab groups: a window Accessibility lists as showing can always be focused.
 
 ## Sending a window to the back
 
@@ -99,6 +101,8 @@ How it looks depends on the stack:
 **Hiding windows.** macOS pulls windows that are fully off screen back on. So Snappy hides workspace windows at an exposed bottom corner of the screen, with a sliver still showing.
 
 **Display changes.** When displays change, as when a Mac wakes up with an external monitor, macOS moves windows itself, hidden ones included. Snappy hides them again once the displays settle.
+
+**The main display blinking out.** A KVM switch can take the main display away for two or three seconds. macOS anchors every coordinate at the main display's top-left, so while it's away the next display becomes the origin and the windows it held move onto that display; when it returns, coordinates move back and macOS puts those windows back. A position Snappy worked out while the display was away would land on the returned display's top-left, and the next update would take that as the window's home. So a display update leaves shown windows where macOS put them, and stops as soon as the displays differ from the ones it read; the update for the returned display finds the windows back in their places.
 
 **Recognizing windows after a restart.** A window's recovery key is its process ID, when that process started, and a hash of its Accessibility element, which stays the same for as long as the window exists.
 

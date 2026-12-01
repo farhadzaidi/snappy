@@ -2,12 +2,13 @@
 //! entry and the icon it names, and Snappy's XKB option. Warnings go to the daemon's output;
 //! the sentences say only what happened.
 
+use snappy_platform::RecoveryKey;
 use snappy_platform::uninstall::Removal;
 
 use crate::messages::{
     KEYBOARD_OPTION_NOT_REMOVED, KEYBOARD_OPTION_REMOVED, LOGIN_ITEM_NOT_REMOVED, LOGIN_ITEM_REMOVED,
 };
-use crate::{app_icon, journal, login_item, xkb};
+use crate::{app_icon, journal, login_item, process, xkb};
 
 /// Removes the autostart entry, and the icon in the user's icon theme that it and other
 /// entries Snappy writes name.
@@ -39,4 +40,9 @@ pub fn remove_keyboard_option() -> Removal {
             Removal::Failed(KEYBOARD_OPTION_NOT_REMOVED.to_owned())
         }
     }
+}
+
+/// Whether the process `key` names still runs: its process ID's process started then.
+pub fn process_runs(key: &RecoveryKey) -> bool {
+    process::start_time(key.pid).is_some_and(|started| key.launched_at(started))
 }

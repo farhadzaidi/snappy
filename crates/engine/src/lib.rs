@@ -19,6 +19,7 @@ mod ops;
 mod outcome;
 mod selection;
 mod send_to_back;
+mod stale_input;
 mod state;
 mod store;
 mod workspaces;
@@ -26,4 +27,9 @@ mod workspaces;
 pub use crate::diagnostics::SwitchTiming;
 pub use crate::engine::{Engine, Input};
 pub use crate::log_event::LogEvent;
+pub use crate::stale_input::STALE_INPUT;
 pub use crate::store::{Paths, file_names};
+pub use crate::workspaces::{
+    CATCH_UP_DELAY_SECONDS, CONTAINMENT_RETRY, DISPLAY_SETTLE, SWITCH_BUDGET_SECONDS, windows_left_hidden,
+    windows_may_be_hidden,
+};

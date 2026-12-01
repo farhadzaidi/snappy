@@ -6,10 +6,11 @@ use snappy_core::geometry::{Point, Rect, Size};
 use snappy_platform::{WindowId, WindowState};
 
 use super::registry::Entry;
+use super::time_limit::TimeLimit;
 use super::tracked::{Windows, gone, notice};
-use crate::ax::{self, AxElement, AxError, names};
-use crate::messages::{CLOSED_OR_REVOKED, UNAVAILABLE_OR_FULL_SCREEN, declined, unavailable};
-use crate::thresholds::AX_MESSAGING_TIMEOUT;
+use crate::ax::{self, AxElement, AxError, answered, names};
+use crate::messages::{CLOSED_OR_REVOKED, UNAVAILABLE_OR_FULL_SCREEN, declined, not_responding, unavailable};
+use crate::thresholds::{AX_MESSAGING_TIMEOUT, SHEET_CHECK_LIMIT};
 use crate::{apps, main_thread};
 
 impl Windows {
@@ -38,20 +39,27 @@ impl Windows {
     /// write.
     fn writable(&self, id: WindowId) -> Result<Entry<AxElement>, WindowError> {
         let entry = self.tracked(id)?;
-        let full_screen = entry.element.bool_attribute(names::FULL_SCREEN).unwrap_or(false);
-        if !ax::is_trusted() || !apps::is_running(entry.pid) || full_screen {
+        let full_screen = entry
+            .element
+            .answered_bool(names::FULL_SCREEN)
+            .map_err(write_error)?;
+        if !ax::is_trusted() || !apps::is_running(entry.pid) || full_screen == Some(true) {
             return Err(unavailable(UNAVAILABLE_OR_FULL_SCREEN));
         }
         Ok(entry)
     }
 
+    /// The role is read first, so an app that doesn't answer costs one wait. A timeout in
+    /// any later read is reported too, rather than read as the window being movable.
     pub fn state(&self, id: WindowId) -> Result<WindowState, WindowError> {
         let window = self.tracked(id)?.element;
         window.attribute(names::ROLE).map_err(gone)?;
+        let full_screen = window.answered_bool(names::FULL_SCREEN).map_err(gone)?;
+        let minimized = window.answered_bool(names::MINIMIZED).map_err(gone)?;
         Ok(WindowState {
-            full_screen: window.bool_attribute(names::FULL_SCREEN).unwrap_or(false),
-            has_sheet: has_sheet(&window),
-            minimized: window.bool_attribute(names::MINIMIZED).unwrap_or(false),
+            full_screen: full_screen.unwrap_or(false),
+            has_sheet: has_sheet(&window).map_err(gone)?,
+            minimized: minimized.unwrap_or(false),
             on_parking_desktop: false,
         })
     }
@@ -95,21 +103,26 @@ impl Windows {
     }
 }
 
-/// Whether any child of the window is a sheet.
-pub fn has_sheet(window: &AxElement) -> bool {
-    window
-        .elements_attribute(names::CHILDREN)
-        .unwrap_or_default()
-        .iter()
-        .any(|child| {
-            child.set_timeout(AX_MESSAGING_TIMEOUT);
-            child.string_attribute(names::ROLE).as_deref() == Some(names::SHEET_ROLE)
-        })
+/// Whether any child of the window is a sheet. Each child is a round trip, so an app slow
+/// to answer is given `SHEET_CHECK_LIMIT` in all, and then counts as not answering.
+pub fn has_sheet(window: &AxElement) -> Result<bool, AxError> {
+    let limit = TimeLimit::starting_now(SHEET_CHECK_LIMIT);
+    let children =
+        answered(window.elements_attribute(names::CHILDREN, AX_MESSAGING_TIMEOUT))?.unwrap_or_default();
+    for child in children {
+        limit.check()?;
+        if child.answered_string(names::ROLE)?.as_deref() == Some(names::SHEET_ROLE) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn write_error(error: AxError) -> WindowError {
     notice(error);
-    if error.is_gone() || error.is_revocation() {
+    if error.is_timeout() {
+        not_responding()
+    } else if error.is_gone() || error.is_revocation() {
         unavailable(CLOSED_OR_REVOKED)
     } else {
         declined(error.0)

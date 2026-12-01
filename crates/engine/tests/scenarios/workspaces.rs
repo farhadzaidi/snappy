@@ -11,11 +11,11 @@ use snappy_ipc::{Command, ToApp};
 use snappy_platform::{LiveControl, PlatformEvent, WindowId};
 
 use crate::support::{
-    FLOATING, LEFT_ZONE, RIGHT_ZONE, active, app_state, click_away, command, default_workspaces,
+    FLOATING, LEFT_ZONE, RIGHT_ZONE, active, app_state, click_away, command, default_workspaces, edit_window,
     enable_workspaces, event, focus, frame_of, frozen, hotkey_id, is_parked, live_engine, on_parking_desktop,
-    paths_kept, place, press_default, remembered_workspaces, saved_windows, scenario, send_to, settle,
-    side_display, snappy, status_text, switch_to, two_zoned_windows, window_counts,
-    window_one_on_the_parking_desktop, with_app_window, with_window, writes_to,
+    paths_kept, press_default, remembered_workspaces, saved_windows, scenario, send_to, settle, side_display,
+    snappy, status_text, switch_to, two_zoned_windows, window_counts, window_one_on_the_parking_desktop,
+    with_app_window, with_window, writes_to,
 };
 
 #[test]
@@ -77,29 +77,6 @@ fn layouts_applied_while_workspaces_run_belong_to_the_active_workspace() {
         assert_eq!(settings.workspaces.items[0].displays["main"], "rows");
         assert_eq!(settings.workspaces.items[1].displays["main"], "halves");
         assert_eq!(settings.layouts.displays["main"], "halves");
-    });
-}
-
-#[test]
-fn a_switch_asked_for_while_displays_change_runs_once_they_settle() {
-    scenario(|| async {
-        let start = Rect::new(300.0, 200.0, 600.0, 400.0);
-        let engine = live_engine("switch-during-display-change", with_window(start));
-        enable_workspaces(&engine);
-        event(&engine, PlatformEvent::DisplaysChanged);
-        let switch_two = hotkey_id(&engine, &KeyChord::new("Digit2", [Modifier::Ctrl]));
-        event(&engine, PlatformEvent::HotKey(switch_two));
-        assert_eq!(
-            engine.settings().workspaces.active_id,
-            "workspace-1",
-            "held while settling"
-        );
-        settle(&engine).await;
-        assert_eq!(engine.settings().workspaces.active_id, "workspace-2");
-        assert!(
-            engine.with_platform(|p| p.frame_of(WindowId(1)).x) >= 1439.0,
-            "parked"
-        );
     });
 }
 
@@ -251,7 +228,7 @@ fn workspaces_skip_full_screen_and_sheet_windows_and_never_move_minimized_ones()
             "the editor and the mail window"
         );
 
-        engine.with_platform(|p| p.windows.get_mut(&WindowId(4)).unwrap().state.minimized = true);
+        edit_window(&engine, 4, |window| window.state.minimized = true);
         event(&engine, PlatformEvent::HotKey(switch_to(&engine, 2)));
         settle(&engine).await;
         assert!(is_parked(&engine, 1));
@@ -304,7 +281,11 @@ fn switch_timings_are_written_at_quit_and_only_when_there_are_some() {
             fields,
             [
                 "discoveryMs",
+                "left",
                 "membershipMs",
+                "moved",
+                "passes",
+                "publishedMs",
                 "queueMs",
                 "refreshMs",
                 "settingsMs",
@@ -317,7 +298,7 @@ fn switch_timings_are_written_at_quit_and_only_when_there_are_some() {
         assert!(
             timings
                 .iter()
-                .all(|timing| timing["succeeded"] == true && timing["windows"] == 1)
+                .all(|timing| timing["succeeded"] == true && timing["windows"] == 1 && timing["passes"] == 1)
         );
     });
 }
@@ -441,52 +422,6 @@ fn windows_join_the_active_workspace_from_events_never_by_polling() {
 }
 
 #[test]
-fn a_switch_saves_only_the_active_workspace_and_reverts_when_that_fails() {
-    scenario(|| async {
-        let name = "switch-save";
-        let engine = live_engine(name, two_zoned_windows());
-        enable_workspaces(&engine);
-        engine.with_platform(|p| p.focused = Some(WindowId(2)));
-        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
-        settle(&engine).await;
-
-        let file = paths_kept(name).settings;
-        let saved = || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&file).unwrap()).unwrap();
-        let mut expected = saved();
-        event(&engine, PlatformEvent::HotKey(switch_to(&engine, 2)));
-        settle(&engine).await;
-        expected["workspaces"]["activeId"] = "workspace-2".into();
-        assert_eq!(saved(), expected);
-        assert_eq!(frame_of(&engine, 2), RIGHT_ZONE);
-
-        // Selected, window 2 would go along to workspace 3.
-        focus(&engine, 2);
-        press_default(&engine, "Enter").await;
-        // A folder where the settings file goes makes any save of it fail.
-        std::fs::remove_file(&file).unwrap();
-        std::fs::create_dir(&file).unwrap();
-        event(&engine, PlatformEvent::HotKey(switch_to(&engine, 3)));
-        settle(&engine).await;
-        std::fs::remove_dir(&file).unwrap();
-        assert_eq!(engine.settings().workspaces.active_id, "workspace-2");
-        assert_eq!(frame_of(&engine, 2), RIGHT_ZONE, "switched back");
-        assert!(is_parked(&engine, 1));
-        assert_eq!(
-            remembered_workspaces(name)[&2],
-            "workspace-2",
-            "saved as it is after switching back"
-        );
-        let status = engine.status().unwrap();
-        assert!(
-            status.is_error
-                && status
-                    .message
-                    .starts_with("Couldn't save the workspace selection")
-        );
-    });
-}
-
-#[test]
 fn while_a_switch_is_pending_next_counts_from_the_requested_workspace() {
     scenario(|| async {
         let engine = live_engine("pending-switch", with_window(FLOATING));
@@ -501,39 +436,29 @@ fn while_a_switch_is_pending_next_counts_from_the_requested_workspace() {
 }
 
 #[test]
-fn a_switch_a_click_cancels_before_it_runs_can_be_asked_for_again() {
+fn a_click_while_a_switch_waits_its_turn_doesnt_cancel_it() {
     scenario(|| async {
-        let engine = live_engine("cancelled-switch", with_window(FLOATING));
+        let engine = live_engine("click-during-queued-switch", with_window(FLOATING));
         enable_workspaces(&engine);
         // A snap the app is slow to follow, a switch queued behind it, and a click.
-        let switch_behind_a_slow_snap_then_click = async |number: u8| {
-            place(&engine, 1, FLOATING);
-            engine.with_platform(|p| p.focused = Some(WindowId(1)));
-            frozen(&engine, 1, true);
-            event(
-                &engine,
-                PlatformEvent::HotKey(hotkey_id(&engine, &snappy("Digit1"))),
-            );
-            tokio::time::sleep(Duration::from_millis(1)).await;
-            event(&engine, PlatformEvent::HotKey(switch_to(&engine, number)));
-            click_away(&engine);
-            frozen(&engine, 1, false);
-            settle(&engine).await;
-        };
-
-        switch_behind_a_slow_snap_then_click(2).await;
-        assert_eq!(active(&engine), "workspace-1", "the click cancelled the switch");
+        engine.with_platform(|p| p.focused = Some(WindowId(1)));
+        frozen(&engine, 1, true);
+        event(
+            &engine,
+            PlatformEvent::HotKey(hotkey_id(&engine, &snappy("Digit1"))),
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
         event(&engine, PlatformEvent::HotKey(switch_to(&engine, 2)));
+        click_away(&engine);
+        frozen(&engine, 1, false);
         settle(&engine).await;
         assert_eq!(
             active(&engine),
             "workspace-2",
-            "the same switch runs when asked again"
+            "the click didn't cancel the switch"
         );
+        assert!(is_parked(&engine, 1));
 
-        event(&engine, PlatformEvent::HotKey(switch_to(&engine, 1)));
-        settle(&engine).await;
-        switch_behind_a_slow_snap_then_click(3).await;
         event(
             &engine,
             PlatformEvent::HotKey(hotkey_id(&engine, &snappy("Quote"))),
@@ -541,8 +466,8 @@ fn a_switch_a_click_cancels_before_it_runs_can_be_asked_for_again() {
         settle(&engine).await;
         assert_eq!(
             active(&engine),
-            "workspace-2",
-            "next counts from the active workspace"
+            "workspace-3",
+            "next counts from the workspace switched to"
         );
     });
 }
@@ -670,7 +595,7 @@ fn membership_is_keyed_by_process_and_window_and_dropped_when_the_app_quits() {
             assert_eq!(keys(&entry["key"]), ["launchTime", "pid", "window"]);
         }
 
-        engine.with_platform(|p| p.windows.get_mut(&WindowId(1)).unwrap().state.minimized = true);
+        edit_window(&engine, 1, |window| window.state.minimized = true);
         event(&engine, PlatformEvent::HotKey(switch_to(&engine, 2)));
         settle(&engine).await;
         assert!(pids().contains(&100), "a minimized window keeps its entry");
@@ -764,5 +689,84 @@ fn the_platform_starting_over_hides_shown_windows_again() {
         settle(&engine).await;
         assert!(on_parking_desktop(&engine, 1));
         assert!(app_state(&engine).workspaces.running);
+    });
+}
+
+#[test]
+fn a_switch_saves_only_the_active_workspace_and_moves_nothing_when_that_fails() {
+    scenario(|| async {
+        let name = "partial-unsaved";
+        let engine = live_engine(name, two_zoned_windows());
+        enable_workspaces(&engine);
+        engine.with_platform(|p| p.focused = Some(WindowId(2)));
+        event(&engine, PlatformEvent::HotKey(send_to(&engine, 2)));
+        settle(&engine).await;
+        let file = paths_kept(name).settings;
+        let saved = || serde_json::from_slice::<serde_json::Value>(&std::fs::read(&file).unwrap()).unwrap();
+        let mut expected = saved();
+        event(&engine, PlatformEvent::HotKey(switch_to(&engine, 2)));
+        settle(&engine).await;
+        expected["workspaces"]["activeId"] = "workspace-2".into();
+        assert_eq!(saved(), expected);
+        assert_eq!(frame_of(&engine, 2), RIGHT_ZONE);
+
+        // Selected, window 2 would go along to workspace 3.
+        focus(&engine, 2);
+        press_default(&engine, "Enter").await;
+        // A folder where the settings file goes makes any save of it fail.
+        std::fs::remove_file(&file).unwrap();
+        std::fs::create_dir(&file).unwrap();
+        event(&engine, PlatformEvent::HotKey(switch_to(&engine, 3)));
+        settle(&engine).await;
+        std::fs::remove_dir(&file).unwrap();
+        assert_eq!(engine.settings().workspaces.active_id, "workspace-2");
+        assert_eq!(frame_of(&engine, 2), RIGHT_ZONE, "nothing moved");
+        assert!(is_parked(&engine, 1));
+        assert_eq!(remembered_workspaces(name)[&2], "workspace-2");
+        let status = engine.status().unwrap();
+        assert!(
+            status.is_error
+                && status
+                    .message
+                    .starts_with("Couldn't save the workspace selection")
+        );
+    });
+}
+
+#[test]
+fn a_switch_whose_settings_cant_be_saved_can_be_asked_for_again_and_next_counts_from_the_active_workspace() {
+    scenario(|| async {
+        let name = "partial-unsaved-again";
+        let engine = live_engine(name, two_zoned_windows());
+        enable_workspaces(&engine);
+        let file = paths_kept(name).settings;
+        let switch_unsaved = async |number: u8| {
+            // A folder where the settings file goes makes any save of it fail.
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+            event(&engine, PlatformEvent::HotKey(switch_to(&engine, number)));
+            settle(&engine).await;
+            std::fs::remove_dir(&file).unwrap();
+            std::fs::write(&file, engine.settings().to_json().unwrap()).unwrap();
+        };
+
+        switch_unsaved(2).await;
+        assert_eq!(active(&engine), "workspace-1");
+        event(&engine, PlatformEvent::HotKey(switch_to(&engine, 2)));
+        settle(&engine).await;
+        assert_eq!(active(&engine), "workspace-2", "asked for again, it runs");
+
+        switch_unsaved(1).await;
+        assert_eq!(active(&engine), "workspace-2");
+        event(
+            &engine,
+            PlatformEvent::HotKey(hotkey_id(&engine, &snappy("Quote"))),
+        );
+        settle(&engine).await;
+        assert_eq!(
+            active(&engine),
+            "workspace-3",
+            "next counts from the active workspace"
+        );
     });
 }

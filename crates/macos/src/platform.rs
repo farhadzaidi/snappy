@@ -90,12 +90,16 @@ impl WindowSystem for MacPlatform {
         self.windows.all_windows()
     }
 
+    fn app_windows(&mut self, app: &str, limit: Duration) -> Result<Vec<WindowInfo>, WindowError> {
+        self.windows.app_windows(app, limit)
+    }
+
     fn windows_occupying(&mut self, frames: &[Rect]) -> Result<Vec<WindowInfo>, WindowError> {
         self.windows.windows_occupying(frames)
     }
 
-    fn tab_groups(&mut self, windows: &[WindowId]) -> Vec<TabGroup> {
-        self.windows.tab_groups(windows)
+    fn tab_groups(&mut self, pid: u32) -> Result<Vec<TabGroup>, WindowError> {
+        self.windows.tab_groups(pid)
     }
 
     fn focus(&mut self, window: WindowId) {

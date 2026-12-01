@@ -1,6 +1,5 @@
 //! Windows and displays on the fake platform.
 
-use std::collections::BTreeSet;
 use std::time::Duration;
 
 use snappy_core::error::WindowError;
@@ -11,13 +10,14 @@ use snappy_platform::{
     Display, HiddenTab, TabEvidence, TabGroup, WindowId, WindowInfo, WindowState, WindowSystem,
 };
 
-use crate::platform::{FakePlatform, StackChange};
+use crate::platform::{FakePlatform, PRETEND_TIMEOUT, QueuedWrite, StackChange, not_responding};
 
 /// For a restacking this desktop's capabilities say it can't do.
 const CANT_RESTACK: &str = "This desktop can't restack windows that way.";
 
 impl WindowSystem for FakePlatform {
     fn displays(&mut self) -> Vec<Display> {
+        self.time += self.display_read_delay;
         self.displays.clone()
     }
 
@@ -43,37 +43,42 @@ impl WindowSystem for FakePlatform {
     }
 
     fn frame(&mut self, window: WindowId) -> Result<Rect, WindowError> {
-        Ok(self.window(window)?.frame)
+        self.ask(window)?;
+        let frame = self.window(window)?.frame;
+        if self.display_returns_after_reading == Some(window) {
+            self.display_returns_after_reading = None;
+            self.main_display_returns();
+        }
+        Ok(frame)
     }
 
     fn set_size(&mut self, window: WindowId, size: Size) -> Result<(), WindowError> {
         self.writes.push((window, "size"));
-        let frame = self.writable(window)?.frame;
-        let on_display = self.fully_on_a_display(frame);
-        let target = self.window_mut(window)?;
-        if target.frozen || (target.strict_resize && !on_display) {
-            return Ok(());
+        if let Some(answer) = self.defer(window, QueuedWrite::Size(size)) {
+            return answer;
         }
-        let accepted = Size::new(
-            size.width.max(target.min_size.width),
-            size.height.max(target.min_size.height),
-        );
-        target.frame = Rect::from_origin_size(target.frame.origin(), accepted);
-        Ok(())
+        self.apply_size(window, size)
     }
 
     fn set_position(&mut self, window: WindowId, origin: Point) -> Result<(), WindowError> {
         self.writes.push((window, "position"));
-        self.writable(window)?;
-        let target = self.window_mut(window)?;
-        if !target.frozen {
-            target.frame = target.frame.with_origin(origin);
+        if let Some(answer) = self.defer(window, QueuedWrite::Position(origin)) {
+            return answer;
         }
-        Ok(())
+        self.apply_position(window, origin)
     }
 
     fn state(&mut self, window: WindowId) -> Result<WindowState, WindowError> {
-        Ok(self.window(window)?.state)
+        self.state_reads.push(window);
+        self.ask(window)?;
+        let (state, unanswered) = self
+            .window(window)
+            .map(|window| (window.state, window.state_unanswered))?;
+        if unanswered {
+            self.time += PRETEND_TIMEOUT;
+            return Err(not_responding());
+        }
+        Ok(state)
     }
 
     fn is_closed(&mut self, window: WindowId) -> bool {
@@ -105,6 +110,13 @@ impl WindowSystem for FakePlatform {
             .collect()
     }
 
+    /// A stopped app doesn't answer the listing.
+    fn app_windows(&mut self, app: &str, _limit: Duration) -> Result<Vec<WindowInfo>, WindowError> {
+        self.app_listings += 1;
+        self.ask_app(|window| window.app == app)?;
+        Ok(self.visible_windows(Some(app)))
+    }
+
     fn windows_occupying(&mut self, frames: &[Rect]) -> Result<Vec<WindowInfo>, WindowError> {
         self.occupancy_queries += 1;
         let mut found = Vec::new();
@@ -119,15 +131,14 @@ impl WindowSystem for FakePlatform {
         Ok(found)
     }
 
-    /// The fake knows its groups, so every hidden tab it reports is one it remembers.
-    fn tab_groups(&mut self, windows: &[WindowId]) -> Vec<TabGroup> {
-        let pids: BTreeSet<u32> = windows
+    /// The fake knows its groups, so every hidden tab it reports is one it remembers. A
+    /// stopped app doesn't answer the scan.
+    fn tab_groups(&mut self, pid: u32) -> Result<Vec<TabGroup>, WindowError> {
+        self.ask_app(|window| window.pid == pid)?;
+        Ok(self
+            .windows
             .iter()
-            .filter_map(|id| self.windows.get(id).map(|window| window.pid))
-            .collect();
-        self.windows
-            .iter()
-            .filter(|(_, window)| window.tab_of.is_none() && pids.contains(&window.pid))
+            .filter(|(_, window)| window.tab_of.is_none() && window.pid == pid)
             .filter_map(|(id, _)| {
                 let hidden: Vec<HiddenTab> = self
                     .windows
@@ -145,12 +156,15 @@ impl WindowSystem for FakePlatform {
                     hidden,
                 })
             })
-            .collect()
+            .collect())
     }
 
     /// Focusing raises the window, as every platform does. Focusing a hidden tab shows it.
     fn focus(&mut self, window: WindowId) {
         self.stack_changes.push((window, StackChange::Focus));
+        if self.ask(window).is_err() {
+            return;
+        }
         if self
             .windows
             .get(&window)
@@ -243,18 +257,11 @@ impl WindowSystem for FakePlatform {
     }
 
     fn hide_for_workspace(&mut self, window: WindowId, parked: Point) -> Result<(), WindowError> {
-        if self.parking.moves_windows() {
-            return self.set_position(window, parked);
-        }
-        self.set_parking_desktop(window, true)
+        self.place_for_workspace(window, parked, true)
     }
 
     fn show_for_workspace(&mut self, window: WindowId, origin: Point) -> Result<(), WindowError> {
-        self.set_position(window, origin)?;
-        if self.parking.moves_windows() {
-            return Ok(());
-        }
-        self.set_parking_desktop(window, false)
+        self.place_for_workspace(window, origin, false)
     }
 
     fn activate_self(&mut self) {
@@ -264,5 +271,72 @@ impl WindowSystem for FakePlatform {
 
     fn pointer(&mut self) -> Point {
         self.pointer
+    }
+}
+
+impl FakePlatform {
+    /// A workspace hide or show, recorded as the writes it is: a move where parking moves
+    /// windows; a desktop change, and for a show a move first, under desktop parking.
+    fn place_for_workspace(
+        &mut self,
+        window: WindowId,
+        origin: Point,
+        hidden: bool,
+    ) -> Result<(), WindowError> {
+        let moves = self.parking.moves_windows();
+        if moves || !hidden {
+            self.writes.push((window, "position"));
+        }
+        if !moves {
+            self.writes.push((window, "desktop"));
+        }
+        let write = if hidden {
+            QueuedWrite::Hide(origin)
+        } else {
+            QueuedWrite::Show(origin)
+        };
+        if let Some(answer) = self.defer(window, write) {
+            return answer;
+        }
+        self.apply_workspace(window, origin, hidden)
+    }
+
+    pub(crate) fn apply_workspace(
+        &mut self,
+        window: WindowId,
+        origin: Point,
+        hidden: bool,
+    ) -> Result<(), WindowError> {
+        if self.parking.moves_windows() || !hidden {
+            self.apply_position(window, origin)?;
+        }
+        if self.parking.moves_windows() {
+            return Ok(());
+        }
+        self.set_parking_desktop(window, hidden)
+    }
+
+    pub(crate) fn apply_position(&mut self, window: WindowId, origin: Point) -> Result<(), WindowError> {
+        self.writable(window)?;
+        let target = self.window_mut(window)?;
+        if !target.frozen {
+            target.frame = target.frame.with_origin(origin);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn apply_size(&mut self, window: WindowId, size: Size) -> Result<(), WindowError> {
+        let frame = self.writable(window)?.frame;
+        let on_display = self.fully_on_a_display(frame);
+        let target = self.window_mut(window)?;
+        if target.frozen || (target.strict_resize && !on_display) {
+            return Ok(());
+        }
+        let accepted = Size::new(
+            size.width.max(target.min_size.width),
+            size.height.max(target.min_size.height),
+        );
+        target.frame = Rect::from_origin_size(target.frame.origin(), accepted);
+        Ok(())
     }
 }

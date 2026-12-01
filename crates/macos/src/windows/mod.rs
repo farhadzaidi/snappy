@@ -14,6 +14,7 @@ pub(crate) mod server;
 mod stack_order;
 mod tab_matching;
 mod tabs;
+mod time_limit;
 mod tracked;
 
 pub use tracked::Windows;

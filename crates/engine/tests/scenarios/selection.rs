@@ -9,10 +9,10 @@ use snappy_ipc::Command;
 use snappy_platform::{MarkStyle, PlatformEvent, WindowId};
 
 use crate::support::{
-    FLOATING, LEFT_ZONE, RIGHT_ZONE, active, command, default_workspaces, event, focus, focused,
-    four_windows, frame_of, inactive_window_in_the_right_zone, is_parked, live_engine, logged, marked, marks,
-    paths, place, press_default, press_nearest_empty, scenario, settle, snappy, status_text,
-    two_zoned_windows, undo, window_counts, writes_to,
+    FLOATING, LEFT_ZONE, RIGHT_ZONE, active, command, default_workspaces, edit_window, event, focus, focused,
+    four_windows, frame_of, frozen, hotkey_id, inactive_window_in_the_right_zone, is_parked, live_engine,
+    logged, marked, marks, paths, place, press_default, press_nearest_empty, scenario, settle, snappy,
+    status_text, two_zoned_windows, undo, window_counts, writes_to,
 };
 
 #[test]
@@ -298,6 +298,32 @@ fn send_and_stay_sends_the_whole_selection_and_focuses_what_is_left() {
             "without a selection the focused window goes"
         );
         assert!(!is_parked(&engine, 3));
+    });
+}
+
+#[test]
+fn a_sent_window_whose_hide_didnt_land_is_tried_again_though_another_couldnt_be_sent() {
+    scenario(|| async {
+        let engine = default_workspaces("send-mixed", two_zoned_windows());
+        for window in [1, 2] {
+            focus(&engine, window);
+            press_default(&engine, "Enter").await;
+        }
+        // Window 1's app ignores the hide for now; window 2 shows a sheet, so it can't go.
+        frozen(&engine, 1, true);
+        edit_window(&engine, 2, |window| window.state.has_sheet = true);
+
+        event(
+            &engine,
+            PlatformEvent::HotKey(hotkey_id(&engine, &snappy("Slash"))),
+        );
+        engine.idle().await;
+        assert!(!is_parked(&engine, 1) && !is_parked(&engine, 2));
+        assert_eq!(window_counts(&engine)["workspace-2"], 1, "window 1 was sent");
+        frozen(&engine, 1, false);
+        settle(&engine).await;
+        assert!(is_parked(&engine, 1), "the retry hid it");
+        assert!(!is_parked(&engine, 2));
     });
 }
 

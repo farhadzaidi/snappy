@@ -60,12 +60,21 @@ impl From<&BoundsStep> for Step {
 pub struct SwitchTiming {
     pub queue_ms: f64,
     pub discovery_ms: f64,
+    /// The first pass.
     pub window_ms: f64,
     pub membership_ms: f64,
     pub settings_ms: f64,
     pub refresh_ms: f64,
+    /// From the request to telling the app, after the first pass.
+    pub published_ms: f64,
+    /// From the request to the end of the switch's round.
     pub total_ms: f64,
     pub windows: usize,
+    /// Passes the round took.
+    pub passes: usize,
+    pub moved: usize,
+    /// Windows still where they were at the end of the round.
+    pub left: usize,
     pub succeeded: bool,
 }
 
