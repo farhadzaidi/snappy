@@ -1,5 +1,7 @@
-//! What Snappy shows of its own: the zone overlay and the menu bar item.
+//! What Snappy shows of its own: the zone overlay, the menu bar item, and Snappy's window.
 
+#[cfg(target_os = "macos")]
+use std::time::Duration;
 use std::time::Instant;
 
 use snappy_core::geometry::Point;
@@ -14,6 +16,15 @@ use super::support::SETTLE_TIMEOUT;
 use super::support::{Context, daemon_windows_above, floating};
 use crate::input::pause;
 use crate::screen::{FLOATING_LAYER, NORMAL_LAYER, on_screen_windows, screenshot};
+
+/// How long Snappy's app may be in front before its window is listed on screen. The window
+/// is ordered in just before the app is made active, and the list can trail it by a frame.
+#[cfg(target_os = "macos")]
+const ACTIVE_BEFORE_SHOWN_GRACE: Duration = Duration::from_millis(250);
+/// How long Snappy's window gets to come forward: the app's start, and the 3 seconds a UI that
+/// doesn't draw gets before the window shows anyway, with room to spare.
+#[cfg(target_os = "macos")]
+const WINDOW_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The process owning the frontmost normal window.
 fn frontmost_normal_window_pid() -> Result<Option<i32>, String> {
@@ -207,4 +218,58 @@ pub(super) fn menu_bar_item(context: &mut Context) -> Result<Outcome, String> {
         }
         pause(100);
     }
+}
+
+/// Opening Snappy.app again opens Snappy's window, and the app becomes the active app only
+/// once that window shows. Active while it starts, it can lose the activation to the pointer's
+/// events backing up, and its window then shows in front without taking clicks.
+#[cfg(target_os = "macos")]
+pub(super) fn app_window_activates_once_shown(context: &mut Context) -> Result<Outcome, String> {
+    let daemon = context.daemon;
+    daemon.open_window()?;
+    let shown = wait_app_in_front(daemon);
+    if shown.is_err() {
+        // The runner's own screenshot comes after the window is gone.
+        screenshot(&context.out.join("app_window.png"));
+    }
+    daemon.end_app();
+    shown.map(|()| Outcome::default())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(super) fn app_window_activates_once_shown(_context: &mut Context) -> Result<Outcome, String> {
+    Ok(Outcome::skipped(
+        "Only on macOS can Snappy's app become active before its window shows.",
+    ))
+}
+
+/// Waits until Snappy's app is in front with its window on screen. Errs once the app has
+/// been in front for longer than `ACTIVE_BEFORE_SHOWN_GRACE` with no window shown.
+#[cfg(target_os = "macos")]
+fn wait_app_in_front(daemon: &crate::session::Daemon) -> Result<(), String> {
+    let started = Instant::now();
+    let mut windowless_since = None;
+    loop {
+        let app = daemon.app_pid();
+        if app.is_some() && crate::desktop::macos::frontmost_pid() == app {
+            if shows_normal_window(app)? {
+                return Ok(());
+            }
+            let since = *windowless_since.get_or_insert_with(Instant::now);
+            if since.elapsed() > ACTIVE_BEFORE_SHOWN_GRACE {
+                return Err("Snappy's app became the active app before its window showed".to_owned());
+            }
+        }
+        if started.elapsed() > WINDOW_TIMEOUT {
+            return Err("Snappy's window didn't come forward".to_owned());
+        }
+        pause(10);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn shows_normal_window(pid: Option<i32>) -> Result<bool, String> {
+    Ok(on_screen_windows()?
+        .iter()
+        .any(|window| Some(window.pid) == pid && window.layer == NORMAL_LAYER))
 }

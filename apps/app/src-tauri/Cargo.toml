@@ -20,7 +20,7 @@ snappy-core = { path = "../../../crates/core" }
 snappy-ipc = { path = "../../../crates/ipc" }
 serde.workspace = true
 thiserror.workspace = true
-tauri = { version = "2", features = [] }
+tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2"
 
 [dev-dependencies]

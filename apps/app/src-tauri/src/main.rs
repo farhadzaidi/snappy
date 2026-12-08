@@ -65,6 +65,8 @@ fn main() {
     // view handles those shortcuts itself.
     #[cfg(target_os = "macos")]
     let builder = builder.menu(window::menu);
+    #[cfg(target_os = "macos")]
+    let builder = activate_when_shown(builder);
     let built = builder
         .invoke_handler(tauri::generate_handler![
             ui_ready,
@@ -102,6 +104,15 @@ fn main() {
 fn without_dock_icon(mut app: tauri::App) -> tauri::App {
     app.set_activation_policy(tauri::ActivationPolicy::Accessory);
     app
+}
+
+/// Keeps the app from taking activation at launch, so it becomes active once its window shows
+/// (`visibility.rs`). The active app is sent the pointer's events, which back up while the
+/// web view starts; the window server drops the backlog, and the activation with it, so the
+/// window would show in front without taking clicks.
+#[cfg(target_os = "macos")]
+fn activate_when_shown(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
+    builder.activate_ignoring_other_apps(false)
 }
 
 #[cfg(test)]

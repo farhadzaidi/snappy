@@ -61,6 +61,7 @@ impl Visibility {
     }
 }
 
+/// Shows the window and makes it, and the app, active.
 fn reveal(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
         return;

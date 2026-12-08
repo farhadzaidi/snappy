@@ -147,6 +147,22 @@ pub fn on_screen_windows() -> Result<Vec<ScreenWindow>, String> {
         .collect())
 }
 
+/// The process of the app in front, as Launch Services has it now. `NSWorkspace` would
+/// answer from what its run loop last heard, and the runner runs none.
+pub fn frontmost_pid() -> Option<i32> {
+    let front = lsappinfo(&["front"])?;
+    let info = lsappinfo(&["info", "-only", "pid", front.trim()])?;
+    info.rsplit('=').next()?.trim().parse().ok()
+}
+
+fn lsappinfo(args: &[&str]) -> Option<String> {
+    let output = std::process::Command::new("lsappinfo").args(args).output().ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
 /// Saves the whole screen as a PNG at `path`.
 pub fn screenshot(path: &std::path::Path) {
     let _ = std::process::Command::new("screencapture")

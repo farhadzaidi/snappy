@@ -30,7 +30,7 @@ use send_to_back::{
     caps_lock_send_to_back, put_back_floating, put_back_snappy_key_first, put_back_stack,
     send_to_back_beside_wide, send_to_back_floating, send_to_back_stack, send_to_back_two_apps,
 };
-use shell::{menu_bar_item, menu_bar_menu_opens, overlay_floats};
+use shell::{app_window_activates_once_shown, menu_bar_item, menu_bar_menu_opens, overlay_floats};
 use snappy_key::chosen_snappy_key;
 pub use snappy_key::{free_snappy_key, with_free_snappy_key};
 pub use support::{Context, TITLE_BAR_GRIP};
@@ -106,6 +106,10 @@ pub const ALL: &[(&str, Scenario)] = &[
     ),
     ("the_menu_bar_item_is_shown", menu_bar_item),
     ("the_menu_bar_item_opens_its_menu_every_time", menu_bar_menu_opens),
+    (
+        "opening_snappy_again_makes_it_active_only_once_its_window_shows",
+        app_window_activates_once_shown,
+    ),
     (
         "switching_workspaces_by_number_parks_and_returns_windows",
         workspace_switch,

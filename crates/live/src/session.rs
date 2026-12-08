@@ -137,6 +137,35 @@ impl Daemon {
         self.start()
     }
 
+    /// Open Snappy's window as opening Snappy.app again does, from Finder or Spotlight.
+    #[cfg(target_os = "macos")]
+    pub fn open_window(&self) -> Result<(), String> {
+        let status = Command::new("open")
+            .arg(&self.app)
+            .status()
+            .map_err(|error| error.to_string())?;
+        status
+            .success()
+            .then_some(())
+            .ok_or_else(|| format!("open exited with {status}"))
+    }
+
+    /// The process ID of the app that shows Snappy's window, while it runs.
+    #[cfg(target_os = "macos")]
+    pub fn app_pid(&self) -> Option<i32> {
+        processes::app_pid()
+    }
+
+    /// End the app that shows Snappy's window at once, closing the window.
+    #[cfg(target_os = "macos")]
+    pub fn end_app(&self) {
+        processes::kill_app();
+        let started = Instant::now();
+        while processes::app_pid().is_some() && started.elapsed() < LAUNCH_TIMEOUT {
+            pause(100);
+        }
+    }
+
     /// Runs `snappy --uninstall` against this daemon's files, as the uninstall scripts do, and
     /// waits for it. Returns what it said; errs with that when it fails.
     pub fn uninstall(&self) -> Result<String, String> {
@@ -213,6 +242,9 @@ mod processes {
     use std::process::Command;
 
     const PROCESS: &str = "snappy";
+    /// The app the daemon starts to show Snappy's window.
+    #[cfg(target_os = "macos")]
+    const APP_PROCESS: &str = "snappy-app";
 
     /// SIGTERM, which the daemon handles like the menu's Quit.
     pub fn request_quit() {
@@ -236,7 +268,21 @@ mod processes {
     }
 
     pub fn pid() -> Option<i32> {
-        let output = Command::new("pgrep").args(["-x", PROCESS]).output().ok()?;
+        pid_of(PROCESS)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn app_pid() -> Option<i32> {
+        pid_of(APP_PROCESS)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn kill_app() {
+        let _ = Command::new("pkill").args(["-KILL", "-x", APP_PROCESS]).status();
+    }
+
+    fn pid_of(process: &str) -> Option<i32> {
+        let output = Command::new("pgrep").args(["-x", process]).output().ok()?;
         String::from_utf8_lossy(&output.stdout)
             .lines()
             .next()?
