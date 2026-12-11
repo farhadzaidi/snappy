@@ -33,7 +33,10 @@ fi
 
 in_vm() { "$tart" exec "$vm" /bin/sh -c "$1"; }
 
-tar -C "$stage/payload" -cf - . | "$tart" exec -i "$vm" /bin/sh -c 'rm -rf ~/live && mkdir -p ~/live && tar -C ~/live -xf -'
+# The last run's payload goes to the VM's Trash rather than being deleted, so nothing here
+# deletes a folder tree inside the VM.
+tar -C "$stage/payload" -cf - . | "$tart" exec -i "$vm" /bin/sh -c \
+    'mkdir -p ~/.Trash && { [ ! -e ~/live ] || mv ~/live ~/.Trash/live-$(date +%s); } && mkdir -p ~/live && tar -C ~/live -xf -'
 
 # Grant Accessibility to this exact build, matched by its code signature.
 codesign -d -r- dist/Snappy.app 2>&1 | sed -n 's/^\(# \)\{0,1\}designated => //p' >"$stage/requirement.txt"
