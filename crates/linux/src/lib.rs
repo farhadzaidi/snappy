@@ -4,10 +4,10 @@
 //! recognizing the session, physical key codes, the menu's structure, how overlays look,
 //! stable display IDs, drawing overlays and the scenes desktop shells draw, the tray icon,
 //! warnings for the journal, the user's XDG folders, a minimal Wayland client, Caps Lock
-//! as the Snappy key through XKB, removing what Snappy added for `snappy --uninstall`, and
-//! the user-facing messages for it. For the adapters
-//! that work through a desktop shell over the session bus: D-Bus plumbing, and which of the
-//! windows the shell reports Snappy manages.
+//! as the Snappy key through XKB, removing what Snappy added and the program itself for
+//! `snappy uninstall`, and the user-facing messages for it. For the adapters that work
+//! through a desktop shell over the session bus: D-Bus plumbing, and which of the windows the
+//! shell reports Snappy manages.
 #![cfg(target_os = "linux")]
 
 pub mod adapter;
@@ -15,6 +15,7 @@ pub mod app_icon;
 pub mod clients;
 pub mod dbus;
 pub mod display_id;
+pub mod installation;
 pub mod instance;
 pub mod journal;
 pub mod key_codes;

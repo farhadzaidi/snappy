@@ -14,10 +14,26 @@ pub const CAPS_LOCK_UNAVAILABLE: &str = "Snappy couldn't watch the keyboard for 
 
 pub const LOGIN_ITEM_NOT_CHANGED: &str = "Snappy couldn't change Open at login.";
 
-/// What `snappy --uninstall` says about Open at login.
+/// What `snappy uninstall` says about Open at login.
 pub const LOGIN_ITEM_REMOVED: &str = "Turned off Open at login.";
 pub const LOGIN_ITEM_NOT_REMOVED: &str =
     "Snappy couldn't turn off Open at login. Turn it off in Settings > Apps > Startup.";
+
+/// What `snappy uninstall` says about the program itself.
+pub const INSTALLED_WITH_SETUP: &str = "Snappy was installed with its setup program.";
+pub const INSTALLED_WITH_MSI: &str = "Snappy was installed with its .msi package.";
+pub const SETUP_REMOVES: &str = "Snappy's uninstaller removes the program as soon as this finishes.";
+pub const MSI_REMOVES: &str = "Windows Installer removes the program as soon as this finishes.";
+pub const PROGRAM_NOT_REMOVED: &str =
+    "Snappy couldn't start removing its program. Uninstall it in Settings > Apps > Installed apps.";
+
+pub fn copied_to(folder: &std::path::Path) -> String {
+    format!("Snappy is a copy in {}.", folder.display())
+}
+
+pub fn copy_removed_on_exit(folder: &std::path::Path) -> String {
+    format!("{} is deleted as soon as this finishes.", folder.display())
+}
 
 pub fn unavailable(message: &str) -> WindowError {
     WindowError::unavailable(message)

@@ -31,7 +31,7 @@ version="$(snappy_version)"
 app="$release_root/dist/Snappy.app"
 dmg="$release_out/Snappy-$version-macos-universal.dmg"
 pkg="$release_out/Snappy-$version-macos-universal.pkg"
-# The installer's receipt names it; tools/uninstall/uninstall.sh forgets the receipt by it.
+# The installer's receipt names it; snappy uninstall forgets the receipt by it.
 package_id=io.github.farhadzaidi.Snappy.pkg
 installer="$release_root/packaging/macos/installer"
 work="$(mktemp -d)"

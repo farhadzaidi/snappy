@@ -4,7 +4,7 @@
 //! parked windows come back first, and so do `SIGINT` and `SIGHUP`, from Ctrl+C or closing
 //! the terminal Snappy was started from. `SIGUSR2` stops for a restart, as when installing a
 //! new build: windows stay where they are, and the next launch puts them back in their
-//! workspaces. `snappy --uninstall` sends the daemon `SIGTERM` (`request_quit`).
+//! workspaces. `snappy uninstall` sends the daemon `SIGTERM` (`request_quit`).
 
 use std::ffi::{c_int, c_void};
 use std::fs::{File, OpenOptions, TryLockError};

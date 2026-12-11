@@ -1,5 +1,6 @@
-//! What `snappy --uninstall` asks of each adapter: stopping the running daemon the way the
-//! menu's Quit does, and removing what Snappy added to the system outside its own folders.
+//! What `snappy uninstall` asks of each adapter: stopping the running daemon the way the
+//! menu's Quit does, removing what Snappy added to the system outside its own folders, and
+//! finding and removing the program itself the way it was installed.
 
 /// What asking the running daemon to quit came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,4 +23,17 @@ pub enum Removal {
     Nothing,
     /// It's still there.
     Failed(String),
+}
+
+/// The copy of Snappy that's running, as its adapter found it installed: the program
+/// `snappy uninstall` removes once Snappy's changes and files are gone.
+pub trait InstalledProgram {
+    /// How it was installed, as a sentence for the person removing it, such as "Snappy was
+    /// installed with Homebrew."
+    fn origin(&self) -> String;
+    /// Whether removing it needs an administrator's password, which the person is told
+    /// before they agree.
+    fn needs_admin(&self) -> bool;
+    /// Removes the program the way it was installed.
+    fn remove(&self) -> Removal;
 }

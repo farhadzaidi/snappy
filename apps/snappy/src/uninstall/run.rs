@@ -1,26 +1,58 @@
-//! The steps of `snappy --uninstall`, in order, each said as it happens.
+//! The steps of `snappy uninstall`, in order, each said as it happens.
 
 use std::process::ExitCode;
 
 use snappy_engine::{Paths, windows_left_hidden, windows_may_be_hidden};
-use snappy_platform::launch::UNINSTALL_SCRIPT_ENV;
 use snappy_platform::uninstall::{QuitRequest, Removal};
 
 use super::messages::{
-    DONE, NO_HOME, NOT_DONE, NOT_RUNNING, NOT_SETTLED, QUIT, REMOVE_PROGRAM, SETTLING, STILL_HIDDEN,
-    STILL_RUNNING, deleted, kept_settings, not_deleted,
+    AS_ROOT, CLEANED_UP, NO_HOME, NO_TERMINAL, NOT_DONE, NOT_FOUND, NOT_RUNNING, NOT_SETTLED,
+    NOTHING_CHANGED, QUIT, SETTLING, STILL_HIDDEN, STILL_RUNNING, UNINSTALLED, deleted,
+    deleted_besides_settings, kept_settings, not_deleted, question,
 };
+use super::prompt::{self, Answer};
 use super::{folders, system};
+use crate::arguments::UninstallOptions;
 use crate::paths;
 use crate::runtime::Mode;
 
-/// Removes everything Snappy added and its files, keeping the settings file when
-/// `keep_settings` says so. Fails while Snappy still runs, and when anything is left.
-pub fn run(keep_settings: bool) -> ExitCode {
+/// Removes everything Snappy added and its files, keeping the settings file unless told to
+/// delete it, then the program, unless told to keep it. Asks first, unless told not to.
+/// Fails while Snappy still runs, and when anything is left.
+pub fn run(options: UninstallOptions) -> ExitCode {
+    if system::runs_as_root() {
+        println!("{AS_ROOT}");
+        return ExitCode::FAILURE;
+    }
     let Some(paths) = paths::snappy_paths() else {
         println!("{NO_HOME}");
         return ExitCode::FAILURE;
     };
+    let program = if options.keep_program {
+        None
+    } else {
+        let program = system::find_installation();
+        match &program {
+            Some(program) => println!("{}", program.origin()),
+            None => println!("{NOT_FOUND}"),
+        }
+        program
+    };
+    if !options.yes {
+        let needs_admin = program.as_ref().is_some_and(|program| program.needs_admin());
+        match prompt::ask(&question(options, needs_admin)) {
+            Answer::Yes => {}
+            Answer::No => {
+                println!("{NOTHING_CHANGED}");
+                return ExitCode::FAILURE;
+            }
+            Answer::NoTerminal => {
+                println!("{NO_TERMINAL}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
     match system::request_quit(&paths) {
         QuitRequest::Quit => println!("{QUIT}"),
         QuitRequest::NotRunning => {
@@ -40,18 +72,14 @@ pub fn run(keep_settings: bool) -> ExitCode {
 
     let mut complete = true;
     for removal in system::remove_additions() {
-        match removal {
-            Removal::Removed(message) => println!("{message}"),
-            Removal::Nothing => {}
-            Removal::Failed(message) => {
-                println!("{message}");
-                complete = false;
-            }
-        }
+        complete &= report(removal);
     }
-    let keep = keep_settings.then_some(paths.settings.as_path());
+    let keep = (!options.delete_settings).then_some(paths.settings.as_path());
     for target in paths::uninstall_targets(&paths) {
         match folders::remove(&target, keep) {
+            Ok(true) if keep.is_some_and(|keep| keep.starts_with(&target)) => {
+                println!("{}", deleted_besides_settings(&target));
+            }
             Ok(true) => println!("{}", deleted(&target)),
             Ok(false) => {}
             Err(error) => {
@@ -60,20 +88,33 @@ pub fn run(keep_settings: bool) -> ExitCode {
             }
         }
     }
-    if keep_settings && paths.settings.exists() {
+    let removed_program = program.is_some();
+    if let Some(program) = program {
+        complete &= report(program.remove());
+    }
+    if keep.is_some() && paths.settings.exists() {
         println!("{}", kept_settings(&paths.settings));
     }
 
-    if complete {
-        println!("{DONE}");
-        if std::env::var_os(UNINSTALL_SCRIPT_ENV).is_none() {
-            println!("{REMOVE_PROGRAM}");
-        }
-        ExitCode::SUCCESS
-    } else {
+    if !complete {
         println!("{NOT_DONE}");
-        ExitCode::FAILURE
+        return ExitCode::FAILURE;
     }
+    println!("{}", if removed_program { UNINSTALLED } else { CLEANED_UP });
+    ExitCode::SUCCESS
+}
+
+/// Says how removing one thing went. False when it's still there.
+fn report(removal: Removal) -> bool {
+    match removal {
+        Removal::Removed(message) => println!("{message}"),
+        Removal::Nothing => {}
+        Removal::Failed(message) => {
+            println!("{message}");
+            return false;
+        }
+    }
+    true
 }
 
 /// Whether an earlier run may have left windows hidden or Caps Lock changed. The journal

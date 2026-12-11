@@ -60,7 +60,7 @@ fn macos_library_entries() -> Vec<String> {
     ]
 }
 
-/// What `snappy --uninstall` deletes, files and whole folders: Snappy's own folders, or where
+/// What `snappy uninstall` deletes, files and whole folders: Snappy's own folders, or where
 /// one folder holds every file, only Snappy's entries in it; then what the app's web view and
 /// the system keep for Snappy.
 pub fn uninstall_targets(paths: &Paths) -> Vec<PathBuf> {

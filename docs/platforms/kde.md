@@ -96,7 +96,7 @@ Besides what every Linux adapter does, quitting unloads the script, unregisters 
 
 ## Uninstalling
 
-Quitting already takes Snappy's option out of `kxkbrc`. After it, `snappy --uninstall` removes what's left (`src/uninstall.rs`):
+Quitting already takes Snappy's option out of `kxkbrc`. After it, `snappy uninstall` removes what's left (`src/uninstall.rs`):
 
 - **Keyboard settings.** An option a run that couldn't quit left in `kxkbrc` comes out, and a running KWin hears of it. So does the applications entry that lets Snappy toggle Caps Lock.
 - **Shortcuts.** KDE's shortcut service keeps a component's shortcuts in `kglobalshortcutsrc` after the program lets go of them, and the script's doorbell among KWin's. With the service running, Snappy has it clean up its component and forget the doorbell.

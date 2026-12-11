@@ -35,9 +35,9 @@ fn main() -> ExitCode {
             attach_to_terminal();
             stop_for_restart()
         }
-        Request::Uninstall { keep_settings } => {
+        Request::Uninstall(options) => {
             attach_to_terminal();
-            uninstall::run(keep_settings)
+            uninstall::run(options)
         }
         Request::Run { background } => run(background),
     }

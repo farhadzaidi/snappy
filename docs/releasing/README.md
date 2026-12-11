@@ -148,7 +148,7 @@ The workflow runs on the tag wherever it points. Keep `main`'s version ahead of 
 
 **Open at login.** Uninstalling removes the `Snappy` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, if it starts the copy being removed. Upgrading keeps it.
 
-**Settings stay.** Snappy's settings, in `%APPDATA%\Snappy` and `%LOCALAPPDATA%\Snappy`, stay after an uninstall from Settings → Apps; `uninstall.ps1` removes them too. Use one kind of package or the other, not both.
+**Files stay.** Snappy's settings, state, and logs, in `%APPDATA%\Snappy` and `%LOCALAPPDATA%\Snappy`, stay after an uninstall from Settings → Apps. `snappy uninstall`, which `uninstall.ps1` runs, deletes all but the settings and then hands over to the same uninstaller; `--delete-settings` deletes those too. Use one kind of package or the other, not both.
 
 **Not signed.** There's no budget for a Windows code signing certificate. So SmartScreen warns the first time Snappy runs: **More info**, then **Run anyway**. The build summary says so too.
 
@@ -186,7 +186,7 @@ The installer package holds the same app, stapled when it was notarized. It's th
 - **Where it installs.** Always `/Applications/Snappy.app`, for every user, which takes an administrator's password. It refuses to install on a macOS older than the app's `LSMinimumSystemVersion`, and runs natively on Apple silicon, without asking for Rosetta.
 - **Over an existing copy.** It replaces the copy in `/Applications`, whichever version that is, and leaves copies elsewhere alone: `packaging/macos/installer/component.plist` turns off bundle relocation, which would otherwise update a copy of Snappy wherever macOS last saw one, such as an unpacked download, and version checking, which would skip installing an older version without saying so.
 - **A running Snappy** stops for a restart before the app is replaced, so windows hidden in other workspaces stay hidden, and starts again afterwards, without opening its window. The installer's `preinstall` and `postinstall` scripts do this, for each user whose Snappy was running.
-- **Its receipt**, `io.github.farhadzaidi.Snappy.pkg`, stays in `pkgutil --pkgs` until `uninstall.sh` forgets it.
+- **Its receipt**, `io.github.farhadzaidi.Snappy.pkg`, stays in `pkgutil --pkgs` until `snappy uninstall` forgets it with the app.
 - **Signing.** With the [Developer ID Installer certificate](#the-developer-id-installer-certificate), it's signed, and with the API key also notarized and stapled. Without the certificate it's built unsigned, and macOS blocks it until the user allows it in System Settings → Privacy & Security, the way it does an ad-hoc disk image. The macOS job's summary says which.
 
 ## Signing the macOS build

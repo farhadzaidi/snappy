@@ -16,7 +16,7 @@ Snappy's diagnostics never hold window titles, window contents, or keystrokes. T
 
 When the daemon starts with `SNAPPY_HOME=<folder>`, everything goes in that folder instead: `settings.json`, a `state/` folder, and a `logs/` folder. The tests use this to run the daemon against scratch settings.
 
-`snappy --uninstall` deletes these folders, along with the folder the app's web view keeps its data in, named after the app's ID, `io.github.farhadzaidi.Snappy.App` ([Uninstalling](daemon-and-app.md#uninstalling)).
+The settings file is `settings.json` in the settings folder: `~/Library/Application Support/Snappy/settings.json`, `%APPDATA%\Snappy\config\settings.json`, or `~/.config/snappy/settings.json` (`$XDG_CONFIG_HOME/snappy/` when that's set). `snappy uninstall` deletes everything else in these folders, along with the folder the app's web view keeps its data in, named after the app's ID, `io.github.farhadzaidi.Snappy.App`. It keeps the settings file for installing Snappy again, unless given `--delete-settings` ([Uninstalling](daemon-and-app.md#uninstalling)).
 
 ## What's in them
 

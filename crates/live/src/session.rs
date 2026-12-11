@@ -166,11 +166,17 @@ impl Daemon {
         }
     }
 
-    /// Runs `snappy --uninstall` against this daemon's files, as the uninstall scripts do, and
-    /// waits for it. Returns what it said; errs with that when it fails.
+    /// Runs `snappy uninstall` against this daemon's files, settings included, and waits for
+    /// it. The program stays, for the scenarios after. Returns what it said; errs with that
+    /// when it fails.
     pub fn uninstall(&self) -> Result<String, String> {
         let output = Command::new(self.executable())
-            .arg(launch::UNINSTALL)
+            .args([
+                launch::UNINSTALL,
+                launch::DELETE_SETTINGS,
+                launch::KEEP_PROGRAM,
+                launch::YES,
+            ])
             .env(launch::HOME_ENV, &self.home)
             .output()
             .map_err(|error| error.to_string())?;
@@ -183,10 +189,7 @@ impl Daemon {
         if output.status.success() {
             Ok(said)
         } else {
-            Err(format!(
-                "snappy --uninstall exited with {}: {said}",
-                output.status
-            ))
+            Err(format!("snappy uninstall exited with {}: {said}", output.status))
         }
     }
 

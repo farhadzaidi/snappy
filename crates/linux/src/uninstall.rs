@@ -1,4 +1,4 @@
-//! What `snappy --uninstall` removes that every Linux adapter may have added: the autostart
+//! What `snappy uninstall` removes that every Linux adapter may have added: the autostart
 //! entry and the icon it names, and Snappy's XKB option. Warnings go to the daemon's output;
 //! the sentences say only what happened.
 

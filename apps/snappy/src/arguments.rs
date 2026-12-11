@@ -1,5 +1,9 @@
 //! The daemon's command line: what it's asked to do. Anything it doesn't know is refused, so
-//! a mistyped or newer flag never starts Snappy instead.
+//! a mistyped or newer option never starts Snappy instead.
+//!
+//! `snappy [--background]` runs the daemon. `snappy uninstall [--delete-settings]
+//! [--keep-program] [--yes]` removes Snappy. On Windows, `snappy --stop-for-restart` stops the
+//! running daemon for a restart.
 
 use std::ffi::OsString;
 
@@ -13,51 +17,78 @@ pub enum Request {
     /// Stop the running daemon for a restart.
     #[cfg(windows)]
     StopForRestart,
-    /// Quit the running daemon and remove everything Snappy added, keeping the settings
-    /// file when `keep_settings` says so.
-    Uninstall { keep_settings: bool },
+    /// Quit the running daemon, remove everything Snappy added and its files, and remove the
+    /// program.
+    Uninstall(UninstallOptions),
+}
+
+/// How far `snappy uninstall` goes, and whether it asks first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UninstallOptions {
+    /// Delete the settings file too, which otherwise stays for installing Snappy again.
+    pub delete_settings: bool,
+    /// Leave the program where it is.
+    pub keep_program: bool,
+    /// Go ahead without asking.
+    pub yes: bool,
 }
 
 /// Why the command line can't be followed. The message is for whoever typed it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ArgumentError {
-    #[error("{0} isn't one of Snappy's options. Run snappy on its own, or with --background or --uninstall.")]
+    #[error(
+        "{0} isn't one of Snappy's options. Run snappy on its own, snappy --background, or snappy uninstall."
+    )]
     Unknown(String),
-    #[error("--keep-settings goes with --uninstall.")]
-    KeepSettingsAlone,
-    #[error("--uninstall goes on its own, or with --keep-settings.")]
-    UninstallWithOthers,
+    #[error(
+        "{0} isn't an option of snappy uninstall. It takes --delete-settings, --keep-program, and --yes."
+    )]
+    UnknownUninstallOption(String),
 }
 
 /// Reads the arguments after the program's name.
 pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Request, ArgumentError> {
-    let (mut background, mut uninstall, mut keep_settings) = (false, false, false);
+    let mut arguments = arguments.into_iter().map(|argument| {
+        argument
+            .into_string()
+            .map_err(|argument| argument.to_string_lossy().into_owned())
+    });
+    let mut background = false;
     #[cfg(windows)]
     let mut stop_for_restart = false;
-    for argument in arguments {
-        let Some(text) = argument.to_str() else {
-            return Err(ArgumentError::Unknown(argument.to_string_lossy().into_owned()));
-        };
-        match text {
+    let mut first = true;
+    while let Some(argument) = arguments.next() {
+        let text = argument.map_err(ArgumentError::Unknown)?;
+        match text.as_str() {
+            launch::UNINSTALL if first => return uninstall(arguments),
             launch::BACKGROUND => background = true,
-            launch::UNINSTALL => uninstall = true,
-            launch::KEEP_SETTINGS => keep_settings = true,
             #[cfg(windows)]
             launch::STOP_FOR_RESTART => stop_for_restart = true,
             _ if text.starts_with(launch::PROCESS_SERIAL_NUMBER_PREFIX) => {}
-            _ => return Err(ArgumentError::Unknown(text.to_owned())),
+            _ => return Err(ArgumentError::Unknown(text)),
         }
+        first = false;
     }
     #[cfg(windows)]
     if stop_for_restart {
         return Ok(Request::StopForRestart);
     }
-    match (uninstall, keep_settings, background) {
-        (true, _, true) => Err(ArgumentError::UninstallWithOthers),
-        (true, keep_settings, false) => Ok(Request::Uninstall { keep_settings }),
-        (false, true, _) => Err(ArgumentError::KeepSettingsAlone),
-        (false, false, background) => Ok(Request::Run { background }),
+    Ok(Request::Run { background })
+}
+
+/// Reads the options after `uninstall`.
+fn uninstall(arguments: impl Iterator<Item = Result<String, String>>) -> Result<Request, ArgumentError> {
+    let mut options = UninstallOptions::default();
+    for argument in arguments {
+        let text = argument.map_err(ArgumentError::UnknownUninstallOption)?;
+        match text.as_str() {
+            launch::DELETE_SETTINGS => options.delete_settings = true,
+            launch::KEEP_PROGRAM => options.keep_program = true,
+            launch::YES => options.yes = true,
+            _ => return Err(ArgumentError::UnknownUninstallOption(text)),
+        }
     }
+    Ok(Request::Uninstall(options))
 }
 
 #[cfg(test)]
@@ -75,14 +106,43 @@ mod tests {
     }
 
     #[test]
-    fn uninstall_keeps_the_settings_only_when_asked() {
+    fn uninstall_keeps_the_settings_and_asks_unless_told_otherwise() {
         assert_eq!(
-            parsed(&["--uninstall"]),
-            Ok(Request::Uninstall { keep_settings: false })
+            parsed(&["uninstall"]),
+            Ok(Request::Uninstall(UninstallOptions::default()))
         );
         assert_eq!(
-            parsed(&["--keep-settings", "--uninstall"]),
-            Ok(Request::Uninstall { keep_settings: true })
+            parsed(&["uninstall", "--yes", "--delete-settings"]),
+            Ok(Request::Uninstall(UninstallOptions {
+                delete_settings: true,
+                keep_program: false,
+                yes: true,
+            }))
+        );
+        assert_eq!(
+            parsed(&["uninstall", "--keep-program"]),
+            Ok(Request::Uninstall(UninstallOptions {
+                keep_program: true,
+                ..UninstallOptions::default()
+            }))
+        );
+    }
+
+    #[test]
+    fn uninstall_takes_only_its_own_options() {
+        assert_eq!(
+            parsed(&["uninstall", "--background"]),
+            Err(ArgumentError::UnknownUninstallOption("--background".to_owned()))
+        );
+        assert_eq!(
+            parsed(&["uninstall", "--keep-settings"]),
+            Err(ArgumentError::UnknownUninstallOption(
+                "--keep-settings".to_owned()
+            ))
+        );
+        assert_eq!(
+            parsed(&["uninstall", "uninstall"]),
+            Err(ArgumentError::UnknownUninstallOption("uninstall".to_owned()))
         );
     }
 
@@ -93,16 +153,16 @@ mod tests {
             Err(ArgumentError::Unknown("--version".to_owned()))
         );
         assert_eq!(
-            parsed(&["uninstall"]),
+            parsed(&["--uninstall"]),
+            Err(ArgumentError::Unknown("--uninstall".to_owned()))
+        );
+        assert_eq!(
+            parsed(&["--delete-settings"]),
+            Err(ArgumentError::Unknown("--delete-settings".to_owned()))
+        );
+        assert_eq!(
+            parsed(&["--background", "uninstall"]),
             Err(ArgumentError::Unknown("uninstall".to_owned()))
-        );
-        assert_eq!(
-            parsed(&["--keep-settings"]),
-            Err(ArgumentError::KeepSettingsAlone)
-        );
-        assert_eq!(
-            parsed(&["--uninstall", "--background"]),
-            Err(ArgumentError::UninstallWithOthers)
         );
     }
 

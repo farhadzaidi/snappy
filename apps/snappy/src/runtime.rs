@@ -19,7 +19,7 @@ pub enum Mode {
     /// Until the user quits; `open_app` opens the app's window at launch.
     Run { open_app: bool },
     /// Only until Snappy controls the desktop, or `SETTLE_TIMEOUT` passes, then quit, for
-    /// `snappy --uninstall` after a run that ended without quitting. Starting picks up what
+    /// `snappy uninstall` after a run that ended without quitting. Starting picks up what
     /// that run left, the windows it hid and its change to Caps Lock, and quitting brings the
     /// windows back and gives Caps Lock back.
     Settle,

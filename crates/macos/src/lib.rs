@@ -19,6 +19,7 @@ mod events;
 mod ffi;
 mod hotkeys;
 mod input;
+pub mod installation;
 mod instance;
 mod keys;
 mod login_item;

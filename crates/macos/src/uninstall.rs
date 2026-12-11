@@ -1,4 +1,4 @@
-//! What `snappy --uninstall` removes on macOS once the daemon is gone: the login item, which
+//! What `snappy uninstall` removes on macOS once the daemon is gone: the login item, which
 //! only a program inside the app can unregister. Quitting already gave Caps Lock back.
 
 use snappy_platform::RecoveryKey;

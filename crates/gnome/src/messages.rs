@@ -53,7 +53,7 @@ pub fn unavailable(message: &str) -> WindowError {
     WindowError::unavailable(message)
 }
 
-/// What `snappy --uninstall` says about the extension.
+/// What `snappy uninstall` says about the extension.
 pub const EXTENSION_REMOVED: &str = "Removed Snappy's GNOME extension.";
 pub const EXTENSION_NOT_REMOVED: &str =
     "Snappy couldn't remove its GNOME extension. Remove it in the Extensions app.";

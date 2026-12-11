@@ -82,7 +82,7 @@ The cask also says what to clean up: uninstalling stops the launch agent and qui
 brew install --cask farhadzaidi/tap/snappy
 ```
 
-`brew upgrade` picks up new versions. `brew uninstall --cask --zap snappy` removes Snappy and its files.
+`brew upgrade` picks up new versions. `brew uninstall --cask --zap snappy` removes Snappy and its files. `snappy uninstall`, which the uninstall script runs, does Snappy's own cleanup first, such as turning off Open at login, then runs `brew uninstall --cask snappy` itself.
 
 Homebrew doesn't get around Gatekeeper. If the disk image isn't signed and notarized, macOS blocks Snappy the first time it opens, whichever way it was installed.
 

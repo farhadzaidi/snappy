@@ -3,7 +3,7 @@
 //! `Local\Snappy.OpenApp`, which carries no other command, and exits. Setting the
 //! named event `Local\Snappy.Restart`, as `snappy --stop-for-restart` does, stops the
 //! daemon for a restart: windows stay where they are, and the next launch puts them back
-//! in their workspaces. `snappy --uninstall` sends the daemon's hidden window a close
+//! in their workspaces. `snappy uninstall` sends the daemon's hidden window a close
 //! request instead, which quits it as its menu's Quit does.
 
 use std::sync::mpsc::Sender;

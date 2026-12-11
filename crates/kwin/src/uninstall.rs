@@ -1,4 +1,4 @@
-//! What `snappy --uninstall` removes from KDE Plasma once the daemon is gone. Quitting
+//! What `snappy uninstall` removes from KDE Plasma once the daemon is gone. Quitting
 //! already takes Caps Lock's option out of `kxkbrc`; what's left here is an option a run that
 //! couldn't quit left behind, the applications entry that lets Snappy toggle Caps Lock, and
 //! what KDE's shortcut service keeps of Snappy's.

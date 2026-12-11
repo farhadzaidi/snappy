@@ -1,11 +1,11 @@
-//! Each system's part of `snappy --uninstall`: asking the running daemon to quit, and what
-//! its adapters added outside Snappy's folders.
+//! Each system's part of `snappy uninstall`: asking the running daemon to quit, what its
+//! adapters added outside Snappy's folders, and how the program was installed.
 
 use std::time::Duration;
 
 use snappy_engine::Paths;
 use snappy_platform::RecoveryKey;
-use snappy_platform::uninstall::{QuitRequest, Removal};
+use snappy_platform::uninstall::{InstalledProgram, QuitRequest, Removal};
 
 /// How long the running daemon gets to quit, as the installers allow.
 const QUIT_WAIT: Duration = Duration::from_secs(30);
@@ -33,6 +33,16 @@ pub fn process_runs(key: &RecoveryKey) -> bool {
     snappy_linux::uninstall::process_runs(key)
 }
 
+#[cfg(target_os = "linux")]
+pub fn find_installation() -> Option<Box<dyn InstalledProgram>> {
+    snappy_linux::installation::find().map(|program| Box::new(program) as Box<dyn InstalledProgram>)
+}
+
+#[cfg(target_os = "linux")]
+pub fn runs_as_root() -> bool {
+    snappy_linux::installation::runs_as_root()
+}
+
 #[cfg(target_os = "macos")]
 pub fn request_quit(paths: &Paths) -> QuitRequest {
     snappy_macos::request_quit(&paths.state_dir, QUIT_WAIT)
@@ -46,6 +56,16 @@ pub fn remove_additions() -> Vec<Removal> {
 #[cfg(target_os = "macos")]
 pub fn process_runs(key: &RecoveryKey) -> bool {
     snappy_macos::uninstall::process_runs(key)
+}
+
+#[cfg(target_os = "macos")]
+pub fn find_installation() -> Option<Box<dyn InstalledProgram>> {
+    snappy_macos::installation::find().map(|program| Box::new(program) as Box<dyn InstalledProgram>)
+}
+
+#[cfg(target_os = "macos")]
+pub fn runs_as_root() -> bool {
+    snappy_macos::installation::runs_as_root()
 }
 
 #[cfg(windows)]
@@ -63,6 +83,18 @@ pub fn process_runs(key: &RecoveryKey) -> bool {
     snappy_windows::uninstall::process_runs(key)
 }
 
+#[cfg(windows)]
+pub fn find_installation() -> Option<Box<dyn InstalledProgram>> {
+    snappy_windows::installation::find().map(|program| Box::new(program) as Box<dyn InstalledProgram>)
+}
+
+/// Snappy's installers install for the current user, and an administrator's session keeps the
+/// person's own folders, so running elevated changes nothing.
+#[cfg(windows)]
+pub fn runs_as_root() -> bool {
+    false
+}
+
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn request_quit(_paths: &Paths) -> QuitRequest {
     QuitRequest::NotRunning
@@ -75,5 +107,15 @@ pub fn remove_additions() -> Vec<Removal> {
 
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn process_runs(_key: &RecoveryKey) -> bool {
+    false
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+pub fn find_installation() -> Option<Box<dyn InstalledProgram>> {
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+pub fn runs_as_root() -> bool {
     false
 }

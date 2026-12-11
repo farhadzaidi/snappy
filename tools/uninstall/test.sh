@@ -1,8 +1,9 @@
 #!/bin/bash
-# Runs uninstall.sh against each way Snappy is installed on Linux, in throwaway containers,
-# never on this machine: the .deb on Ubuntu, the .rpm on Fedora, and copies of the tarball in
-# ~/.local and /usr/local. Each run checks the package or copy is gone, Snappy's files with it
-# (or kept with --keep-settings), and that a second run finds nothing to remove.
+# Runs uninstall.sh, and through it `snappy uninstall`, against each way Snappy is installed
+# on Linux, in throwaway containers, never on this machine: the .deb on Ubuntu, the .rpm on
+# Fedora, and copies of the tarball in ~/.local and /usr/local. Each is run twice, keeping the
+# settings and with --delete-settings, and checks the package or copy is gone, Snappy's other
+# files with it, the settings kept or deleted, and that a second run finds nothing to remove.
 #
 #   tools/uninstall/test.sh
 #
@@ -61,38 +62,51 @@ gone() {
 }
 leave_files
 echo "== without a terminal to ask in"
-bash /work/tools/uninstall/uninstall.sh </dev/null && fail "it went on without asking"
-[[ -e ~/.config/snappy/settings.json ]] || fail "it removed something without asking"
+said="$(bash /work/tools/uninstall/uninstall.sh </dev/null)" && fail "it went on without asking: $said"
+echo "$said"
+grep -q "There's no terminal to ask in." <<<"$said" || fail "it didn't say why it stopped"
+[[ -e ~/.config/snappy/settings.json && -e ~/.local/state/snappy ]] || fail "it removed something without asking"
+installed || fail "it removed the program without asking"
 
-echo "== uninstalling, keeping the settings"
-bash /work/tools/uninstall/uninstall.sh --yes --keep-settings || fail "it didn't finish"
-[[ -e ~/.config/snappy/settings.json ]] || fail "the settings are gone"
+if [[ "$mode" == delete ]]; then
+    echo "== uninstalling with --delete-settings"
+    bash /work/tools/uninstall/uninstall.sh --yes --delete-settings || fail "it didn't finish"
+    gone ~/.config/snappy
+else
+    echo "== uninstalling, keeping the settings"
+    bash /work/tools/uninstall/uninstall.sh --yes || fail "it didn't finish"
+    [[ -e ~/.config/snappy/settings.json ]] || fail "the settings are gone"
+fi
 gone ~/.local/state/snappy ~/.config/autostart/snappy.desktop \
     ~/.local/share/gnome-shell/extensions/snappy@farhadzaidi.github.io ~/.local/share/io.github.farhadzaidi.Snappy.App
 installed && fail "Snappy is still installed"
 
 echo "== again, with nothing installed"
-said="$(bash /work/tools/uninstall/uninstall.sh --yes)" || fail "the second run failed: $said"
+said="$(bash /work/tools/uninstall/uninstall.sh --yes --delete-settings)" || fail "the second run failed: $said"
 echo "$said"
 grep -q "Snappy isn't installed." <<<"$said" || fail "the second run didn't say Snappy isn't installed"
 gone ~/.config/snappy
 echo "PASS"
 CHECK
 
-# Runs the checks in `image` for one way of installing: `install` installs it as root, and
-# `installed`, as the user, says whether it's still there.
+# Runs the checks in `image` for one way of installing, once keeping the settings and once
+# deleting them: `install` installs it as root, and `installed`, as the user, says whether
+# it's still there.
 run() {
-    local name="$1" image="$2" install="$3" installed="$4"
-    echo "== $name, in $image"
-    if docker run --rm --volume "$root:/work:ro" "$image" bash -c "
-        $prepare
-        $install
-        su person --shell /bin/bash --command $(printf %q "installed() { $installed; }; $check")" >"$out/$name.log" 2>&1; then
-        echo "pass $name"
-    else
-        echo "FAIL $name; see $out/$name.log"
-        status=1
-    fi
+    local name="$1" image="$2" install="$3" installed="$4" mode
+    for mode in keep delete; do
+        echo "== $name, $mode settings, in $image"
+        if docker run --rm --volume "$root:/work:ro" "$image" bash -c "
+            $prepare
+            $install
+            su person --shell /bin/bash --command $(printf %q "mode=$mode; installed() { $installed; }; $check")" \
+            >"$out/$name-$mode.log" 2>&1; then
+            echo "pass $name, $mode settings"
+        else
+            echo "FAIL $name, $mode settings; see $out/$name-$mode.log"
+            status=1
+        fi
+    done
 }
 
 version="$(grep -m1 '^version' "$root/Cargo.toml" | cut -d'"' -f2)"
@@ -101,7 +115,7 @@ status=0
 run deb ubuntu:24.04 "
     apt-get update -qq && apt-get install -y -qq sudo >/dev/null
     mkdir -p /tmp/deb/DEBIAN && cp -a /tmp/tree/usr /tmp/deb/
-    sed -e 's/@VERSION@/$version/' -e 's/@ARCH@/amd64/' -e 's/@INSTALLED_SIZE@/1/' /work/packaging/linux/control >/tmp/deb/DEBIAN/control
+    sed -e 's/@VERSION@/$version/' -e \"s/@ARCH@/\$(dpkg --print-architecture)/\" -e 's/@INSTALLED_SIZE@/1/' /work/packaging/linux/control >/tmp/deb/DEBIAN/control
     dpkg-deb --root-owner-group --build /tmp/deb /tmp/snappy-app.deb >/dev/null
     dpkg --force-depends -i /tmp/snappy-app.deb" \
     "dpkg-query -W snappy-app >/dev/null 2>&1 && [[ -e /usr/bin/snappy ]]"

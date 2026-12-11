@@ -1,4 +1,4 @@
-//! What `snappy --uninstall` removes on Windows once the daemon is gone: Open at login.
+//! What `snappy uninstall` removes on Windows once the daemon is gone: Open at login.
 //! Caps Lock changes nothing in the system, so there's nothing to give back.
 
 use snappy_platform::RecoveryKey;

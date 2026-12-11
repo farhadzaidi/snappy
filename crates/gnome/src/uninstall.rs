@@ -1,4 +1,4 @@
-//! Removing Snappy's GNOME Shell extension for `snappy --uninstall`. In a running GNOME
+//! Removing Snappy's GNOME Shell extension for `snappy uninstall`. In a running GNOME
 //! session, GNOME Shell itself turns the extension off, which brings back any window it
 //! still hid, and deletes it; elsewhere its folder is deleted, and either way it comes off
 //! GNOME's lists of extensions.

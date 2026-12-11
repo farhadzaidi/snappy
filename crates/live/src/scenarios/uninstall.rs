@@ -1,6 +1,6 @@
-//! Uninstalling: `snappy --uninstall`, as the uninstall scripts run it, brings back the
-//! windows Snappy hid, whether Snappy was running or ended without quitting, and deletes
-//! Snappy's files. Each scenario puts the settings back and starts Snappy again after.
+//! Uninstalling: `snappy uninstall`, leaving the program for the scenarios after, brings
+//! back the windows Snappy hid, whether Snappy was running or ended without quitting, and
+//! deletes Snappy's files. Each scenario puts the settings back and starts Snappy again after.
 //!
 //! On GNOME uninstalling also removes Snappy's extension, which GNOME loads again only at the
 //! next login, so the GNOME suite runs these on their own, logging in again between them.

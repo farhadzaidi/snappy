@@ -4,15 +4,15 @@ This page is for anyone changing how Snappy starts, stops, or talks to its windo
 
 ## How the daemon starts
 
-The daemon, `snappy`, understands these flags and two environment variables. Their names are defined in `crates/platform/src/launch.rs`, and `apps/snappy/src/arguments.rs` reads them.
+The daemon, `snappy`, understands one subcommand, these flags, and two environment variables. Their names are defined in `crates/platform/src/launch.rs`, and `apps/snappy/src/arguments.rs` reads them.
 
 - `--background` starts it quietly, as the login item does. Started any other way, as when someone opens Snappy from a launcher, it also opens Snappy's window.
 - `--stop-for-restart` is for Windows only. It asks the running daemon to stop for a restart, and waits for it to exit. [Quitting, or stopping for a restart](#quitting-or-stopping-for-a-restart) explains why that's different from quitting.
-- `--uninstall` removes everything Snappy added, and `--keep-settings` beside it keeps the settings file. [Uninstalling](#uninstalling) explains it.
+- `snappy uninstall` removes Snappy: everything it added, its files, and the program. After it, `--delete-settings` deletes the settings file too, `--keep-program` leaves the program, and `--yes` goes ahead without asking. [Uninstalling](#uninstalling) explains it.
 - `SNAPPY_HOME=<folder>` keeps every file Snappy writes in that folder instead of the usual places. The tests use it to run the daemon against scratch settings.
 - `SNAPPY_DEBUG=1` turns the debug log on, whatever the settings say.
 
-Anything else on the command line is refused with a short message and exit status 2, so a mistyped flag, or one a newer script passes to an older Snappy, never starts the daemon instead. The one exception is the `-psn_…` argument older macOS adds when it launches an app.
+Anything else on the command line is refused with a short message and exit status 2, so a mistyped option never starts the daemon instead. The one exception is the `-psn_…` argument older macOS adds when it launches an app.
 
 On Linux, the daemon then picks an adapter for the session it's in: GNOME on Wayland, KDE Plasma on Wayland, or X11 for everything else. [Linux](platforms/linux.md#picking-an-adapter) explains how.
 
@@ -130,14 +130,31 @@ A crash leaves things as stopping for a restart does. [Restarts](features.md#aft
 
 ## Uninstalling
 
-`snappy --uninstall` undoes everything Snappy added to the system and deletes its files, leaving only the program for whatever installed it to remove (`apps/snappy/src/uninstall/`). The uninstall scripts in `tools/uninstall/`, published with each release, run it first. It works through the same code that makes each change, so the scripts don't repeat any of it.
+`snappy uninstall` removes Snappy from the computer (`apps/snappy/src/uninstall/`): it undoes everything Snappy added to the system, deletes its files except the settings, and removes the program the way it was installed. It works through the same code that makes each change. The uninstall scripts in `tools/uninstall/`, published with each release, only find the installed program and run it.
 
-1. **It quits the running daemon** as Quit does, so hidden windows come back and Caps Lock is given back, and waits up to 30 seconds. On macOS and Linux it sends `SIGTERM` to the process ID in the daemon's lock file; on Windows it sends the daemon's hidden window a close request and waits on its mutex. If the daemon doesn't quit, it stops there. It says windows couldn't be brought back only when the journal still lists one last seen hidden: the journal outlives a quit for the windows it brought back, listing the spots their hides went to, which a late hide may still reach (`windows_left_hidden`).
-2. **When nothing was running** but an earlier run may have left windows hidden or Caps Lock changed, as a crash does, it starts Snappy once. Windows may be hidden when the journal lists one last seen hidden, or one a hide was sent to whose app still runs, since a hide its app applied late may have reached it after the quit (`windows_may_be_hidden`); a journal left by a quit whose apps have all ended doesn't count. It starts in the same process, without opening its window. Starting picks up what that run left. As soon as Snappy controls the desktop, or after 15 seconds, it quits, which brings the windows back and gives Caps Lock back (`Mode::Settle` in `apps/snappy/src/runtime.rs`).
-3. **Each adapter removes what it added** outside Snappy's folders, in its `uninstall` module: Open at login everywhere, and on Linux the app icon, the GNOME extension, Snappy's XKB option, KDE's keyboard settings and its applications entry, and what KDE's shortcut service keeps. Linux runs every desktop's part, since Snappy may have run on more than one.
-4. **The folders go**: Snappy's settings, state, and logs folders, the web view's data that Tauri keeps for the app, and on macOS what the system keeps for it in `~/Library`, the same as the Homebrew cask's `--zap` list. With `SNAPPY_HOME` set, only Snappy's own entries in that folder go. `--keep-settings` keeps the settings file.
+1. **It refuses to run as root** on macOS and Linux, since root's home folder isn't the person's. It asks for the password itself when the program's removal needs sudo.
+2. **It finds how the program was installed** (each adapter's `installation` module, below) and says so. A copy it can't place, such as a development build, has its changes and files removed, and the program stays.
+3. **It asks once**, in the terminal, before changing anything: "Uninstall Snappy, keeping your settings?", or "…and delete your settings?" with `--delete-settings`. When removing the program needs sudo, the question says so first. It reads the answer from the terminal itself (`/dev/tty`, or `CONIN$` on Windows), so it still asks when its input comes through a pipe. With no terminal to ask in, it stops unless given `--yes`.
+4. **It quits the running daemon** as Quit does, so hidden windows come back and Caps Lock is given back, and waits up to 30 seconds. On macOS and Linux it sends `SIGTERM` to the process ID in the daemon's lock file; on Windows it sends the daemon's hidden window a close request and waits on its mutex. If the daemon doesn't quit, it stops there. It says windows couldn't be brought back only when the journal still lists one last seen hidden: the journal outlives a quit for the windows it brought back, listing the spots their hides went to, which a late hide may still reach (`windows_left_hidden`).
+5. **When nothing was running** but an earlier run may have left windows hidden or Caps Lock changed, as a crash does, it starts Snappy once. Windows may be hidden when the journal lists one last seen hidden, or one a hide was sent to whose app still runs, since a hide its app applied late may have reached it after the quit (`windows_may_be_hidden`); a journal left by a quit whose apps have all ended doesn't count. It starts in the same process, without opening its window. Starting picks up what that run left. As soon as Snappy controls the desktop, or after 15 seconds, it quits, which brings the windows back and gives Caps Lock back (`Mode::Settle` in `apps/snappy/src/runtime.rs`).
+6. **Each adapter removes what it added** outside Snappy's folders, in its `uninstall` module: Open at login everywhere, and on Linux the app icon, the GNOME extension, Snappy's XKB option, KDE's keyboard settings and its applications entry, and what KDE's shortcut service keeps. Linux runs every desktop's part, since Snappy may have run on more than one.
+7. **The folders go**: Snappy's state and logs folders, the web view's data that Tauri keeps for the app, and on macOS what the system keeps for it in `~/Library`, the same as the Homebrew cask's `--zap` list. The settings file stays, and the folders that lead to it, unless `--delete-settings` was given. With `SNAPPY_HOME` set, only Snappy's own entries in that folder go. [Files and diagnostics](files-and-diagnostics.md#where-the-files-are) lists where the settings are on each system.
+8. **The program goes**, unless `--keep-program` was given:
 
-It says what it did, one line at a time, and exits with status 1 if anything is left. When it's done, it says to uninstall the program the way it was installed. The uninstall scripts set `SNAPPY_UNINSTALL_SCRIPT` to leave that line out, since they remove the program themselves. On Windows the daemon has no console of its own, so it attaches to the terminal it was run from.
+| Installed with | How it's found | How it's removed |
+|---|---|---|
+| Homebrew (macOS) | The running app is in an Applications folder, and `brew`, on the `PATH` or in `/opt/homebrew` or `/usr/local`, has a `Caskroom/snappy` | `brew uninstall --cask snappy` |
+| The `.pkg` (macOS) | `pkgutil` knows the receipt `io.github.farhadzaidi.Snappy.pkg` | `sudo rm -rf` the app, then `sudo pkgutil --forget` the receipt |
+| The `.dmg` (macOS) | Any other app the program runs from | Deleted, with sudo only when the person doesn't own it or can't write to its folder |
+| The setup program (Windows) | An entry under Settings → Apps, from Snappy's publisher, whose install location is the program's folder | The setup program's `uninstall.exe /S`, then its folder, which the uninstaller can leave behind with itself in it |
+| The `.msi` (Windows) | An entry from Snappy's publisher named by a product code, with the program in `%LOCALAPPDATA%\Programs\Snappy` | `msiexec /x <product code> /passive` |
+| A copy (Windows) | The program in `%LOCALAPPDATA%\Programs\Snappy`, with no entry | The folder is deleted |
+| The `.deb` or `.rpm` (Linux) | The program is `/usr/bin/snappy`, and `dpkg-query` or `rpm` says `snappy-app` is installed | `sudo apt-get remove`, or `dpkg`, `dnf`, `zypper`, or `rpm`, whichever is there |
+| The tarball (Linux) | The program is in some `<prefix>/bin`, beside `snappy-app`, as in `~/.local` or `/usr/local` | Each of the tarball's files, and nothing else, with sudo when `<prefix>/bin` isn't the person's |
+
+On macOS it also takes Snappy off the Accessibility list with `tccutil`, before the app goes, since macOS finds the entry by the app. On Windows a running program can't delete itself, so the removal waits until `snappy uninstall` has exited: a hidden PowerShell waits for its process, then runs the uninstaller. Both installers then take Snappy off Settings → Apps.
+
+It says what it did, one line at a time, and exits with status 1 if anything is left or the person said no. On Windows the daemon has no console of its own, so it attaches to the terminal it was run from.
 
 ### Swapping in your own build
 

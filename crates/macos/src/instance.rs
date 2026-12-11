@@ -1,6 +1,6 @@
 //! One daemon per user: a lock on `daemon.lock` in the state folder, which holds the
 //! daemon's process ID. A second launch exits, and opening Snappy.app reaches the running
-//! daemon as a reopen event instead. `snappy --uninstall` sends that process `SIGTERM`.
+//! daemon as a reopen event instead. `snappy uninstall` sends that process `SIGTERM`.
 //!
 //! Requests from outside. `SIGTERM`, from `kill`, `killall Snappy`, or logging out, quits
 //! the way the menu bar's Quit does, so parked windows come back first, and so do `SIGINT`
@@ -25,7 +25,7 @@ use crate::events::emit;
 
 const LOCK_NAME: &str = "daemon.lock";
 /// The daemon's bundle, Snappy.app.
-const DAEMON_BUNDLE_ID: &str = "io.github.farhadzaidi.Snappy";
+pub(crate) const DAEMON_BUNDLE_ID: &str = "io.github.farhadzaidi.Snappy";
 
 pub enum Claim {
     /// This process is the daemon. Keep the lock for its lifetime.

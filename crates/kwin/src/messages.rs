@@ -26,7 +26,7 @@ pub fn unavailable(message: &str) -> WindowError {
     WindowError::unavailable(message)
 }
 
-/// What `snappy --uninstall` says about KDE's settings.
+/// What `snappy uninstall` says about KDE's settings.
 pub const KEYBOARD_SETTINGS_RESTORED: &str = "Took Snappy's Caps Lock option out of KDE's keyboard settings.";
 pub const KEYBOARD_SETTINGS_NOT_RESTORED: &str =
     "Snappy couldn't take its Caps Lock option out of KDE's keyboard settings.";
