@@ -12,8 +12,7 @@
 # come back, turns off Open at login, gives Caps Lock back, removes its GNOME extension and
 # KDE settings, and deletes its files. Then this removes the program the way it was
 # installed: Homebrew, the .dmg or the .pkg, a .deb or .rpm package, or a copy of the .tar.gz.
-# Copies from the Mac App Store are removed in Launchpad. It asks once before changing
-# anything, and again before anything that needs sudo.
+# It asks once before changing anything, and again before anything that needs sudo.
 set -uo pipefail
 
 keep_settings=false
@@ -134,9 +133,6 @@ on_mac() {
         else
             brew uninstall --cask --zap "$cask" || return 1
         fi
-    elif [[ -d "$app/Contents/_MASReceipt" ]]; then
-        say "Snappy came from the Mac App Store. To finish, delete it in Launchpad, or drag it from Applications to the Trash."
-        packaged=false
     else
         # The installer leaves the app owned by root, so deleting it needs sudo, like
         # forgetting the receipt; one question covers both.

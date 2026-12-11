@@ -15,10 +15,8 @@ use std::time::Instant;
 use snappy_core::keys::Combo;
 use snappy_platform::{HeldShortcuts, HotKeyRequest, KeyRepeat, PlatformEvent};
 
-#[cfg(not(feature = "mac-app-store"))]
 use crate::caps_lock;
 use crate::events::emit;
-#[cfg(not(feature = "mac-app-store"))]
 use crate::ffi::carbon::{CMD_KEY, CONTROL_KEY, OPTION_KEY, SHIFT_KEY};
 use crate::ffi::carbon::{
     EVENT_CLASS_KEYBOARD, EVENT_HOT_KEY_PRESSED, EVENT_HOT_KEY_RELEASED, EVENT_NOT_HANDLED_ERR,
@@ -31,7 +29,6 @@ use crate::system_shortcuts;
 
 const SIGNATURE: u32 = u32::from_be_bytes(*b"SNAP");
 const PROBE_SIGNATURE: u32 = u32::from_be_bytes(*b"SNPR");
-#[cfg(not(feature = "mac-app-store"))]
 const CAPS_LOCK_SIGNATURE: u32 = u32::from_be_bytes(*b"SNCL");
 
 #[derive(Default)]
@@ -40,7 +37,6 @@ struct HotKeys {
     registered: Vec<EventHotKeyRef>,
     shortcuts: Shortcuts,
     /// The key Caps Lock arrives as, under every combination of modifiers.
-    #[cfg(not(feature = "mac-app-store"))]
     caps_lock: Vec<EventHotKeyRef>,
 }
 
@@ -158,7 +154,6 @@ pub fn unregister_all() {
 
 /// Watch `key_code`, the key Caps Lock arrives as, with or without any other modifier held,
 /// so Caps Lock stands for the Snappy key whatever else is down. False when Carbon refused.
-#[cfg(not(feature = "mac-app-store"))]
 pub fn register_caps_lock_key(key_code: u32) -> bool {
     HOT_KEYS.with(|hot_keys| {
         let mut hot_keys = hot_keys.borrow_mut();
@@ -186,7 +181,6 @@ pub fn register_caps_lock_key(key_code: u32) -> bool {
     })
 }
 
-#[cfg(not(feature = "mac-app-store"))]
 pub fn unregister_caps_lock_key() {
     HOT_KEYS.with(|hot_keys| {
         for hot_key in hot_keys.borrow_mut().caps_lock.drain(..) {
@@ -250,7 +244,6 @@ unsafe extern "C" fn on_hot_key(_call: EventHandlerCallRef, event: EventRef, _da
     }
     // SAFETY: Carbon passes a valid event.
     let pressed = unsafe { GetEventKind(event) } == EVENT_HOT_KEY_PRESSED;
-    #[cfg(not(feature = "mac-app-store"))]
     if id.signature == CAPS_LOCK_SIGNATURE {
         caps_lock::key_changed(pressed);
         return NO_ERR;

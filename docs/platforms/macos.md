@@ -1,6 +1,6 @@
 # macOS
 
-This page is for anyone working on Snappy's macOS adapter, `crates/macos`. It explains how Snappy finds and moves windows on macOS, watches drags, registers shortcuts, draws zones, and handles Caps Lock, Spaces, and native tabs, and what's different in the Mac App Store build.
+This page is for anyone working on Snappy's macOS adapter, `crates/macos`. It explains how Snappy finds and moves windows on macOS, watches drags, registers shortcuts, draws zones, and handles Caps Lock, Spaces, and native tabs.
 
 The adapter uses public APIs only. AppKit and Core Graphics come through the `objc2` crates. Accessibility, Carbon hotkeys, and the HID event system, which have no such crates, are declared by hand in `src/ffi/`.
 
@@ -120,20 +120,6 @@ Snappy needs Accessibility (`src/permissions.rs`). While snapping is on and the 
 - **Uninstalling.** `snappy --uninstall`, run from inside the app, unregisters the login item, which only a program in the app can do (`src/uninstall.rs`). Quitting has already removed Caps Lock's key remapping.
 - **No Dock icon.** Neither the daemon nor the app shows a Dock icon or appears in Command-Tab.
 - **Open at login** registers the launch agent inside the app (`packaging/macos`), which runs the daemon with `--background` (`src/login_item.rs`).
-
-## The Mac App Store build
-
-Apps on the Mac App Store run in Apple's App Sandbox. The `mac-app-store` feature builds the adapter for it, and `tools/macos/app-store.sh` builds the app. [The Mac App Store](../releasing/mac-app-store.md) goes through what the sandbox allows, the signing, and the release. In the code, five things differ.
-
-**Caps Lock can't be the Snappy key.** The sandbox doesn't let apps remap keys. So `src/caps_lock/unavailable.rs` stands in for the Caps Lock module, and none of the remapping, event tap, or F18 code is compiled. The adapter says up front that Caps Lock is unavailable, with a sentence for the user, and Snappy's window shows the setting disabled with that sentence underneath ([Builds where it can't work](../features.md#builds-where-it-cant-work)).
-
-**Open at login** registers the app itself, rather than the launch agent, which the store build leaves out. macOS then opens Snappy at login without `--background`. So when the app is opened, the daemon checks whether the launch was a login, and opens its window only if it wasn't (`src/login_launch.rs`).
-
-**The app** is signed to run inside the daemon's sandbox, so the pipes between them work unchanged.
-
-**Files** live in the app's sandbox container, where a sandboxed program's home folder points.
-
-**Import and export.** The file picker grants the chosen file only to the program that showed it, which is the app ([Why the app opens import and export files](../daemon-and-app.md#why-the-app-opens-import-and-export-files)). Showing the picker needs the `com.apple.security.files.user-selected.read-write` entitlement. That entitlement goes on the daemon, in `AppStore.entitlements`, not on the app: a helper signed to run inside another program's sandbox may hold only `app-sandbox` and `com.apple.security.inherit`, or it won't start, and it gets the daemon's entitlements. So `AppStoreApp.entitlements` stays as it is.
 
 ## Limitations
 

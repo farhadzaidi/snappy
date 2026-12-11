@@ -111,8 +111,8 @@ pub enum Command {
         reset: Reset,
     },
     /// Replace the settings with a settings file's text, which the app read from the file
-    /// the user chose. The daemon never opens that file: in the Mac App Store build only the
-    /// app, which showed the file picker, may.
+    /// the user chose. The daemon never opens that file; the app, which showed the file
+    /// picker, does.
     ImportSettings {
         contents: String,
     },

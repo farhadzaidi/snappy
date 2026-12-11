@@ -6,7 +6,6 @@ After the GitHub release, these pages cover getting it into the other places peo
 
 - [Package managers](package-managers.md): Homebrew and winget.
 - [The Microsoft Store](microsoft-store.md)
-- [The Mac App Store](mac-app-store.md)
 
 ## The short version
 

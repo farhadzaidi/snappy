@@ -18,7 +18,7 @@ When the daemon starts with `SNAPPY_HOME=<folder>`, everything goes in that fold
 
 `snappy --uninstall` deletes these folders, along with the folder the app's web view keeps its data in, named after the app's ID, `io.github.farhadzaidi.Snappy.App` ([Uninstalling](daemon-and-app.md#uninstalling)).
 
-Two builds lay their files out differently. The Mac App Store build keeps them inside its sandbox container ([The Mac App Store](releasing/mac-app-store.md)). A Snappy installed from the Microsoft Store keeps them in its package's `LocalState` folder, laid out as with `SNAPPY_HOME` ([Windows](platforms/windows.md#the-msix-package)).
+A Snappy installed from the Microsoft Store keeps them in its package's `LocalState` folder, laid out as with `SNAPPY_HOME` ([Windows](platforms/windows.md#the-msix-package)).
 
 ## What's in them
 

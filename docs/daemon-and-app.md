@@ -82,7 +82,7 @@ Three other messages go from the daemon to the app. One answers whether a chord 
 
 When someone imports or exports settings, the app shows the file picker, reads or writes the chosen file, and sends the daemon only the text. The daemon still checks that text and refuses anything that isn't valid settings.
 
-It works this way because of the Mac App Store's sandbox, which grants a picked file only to the process that showed the picker. Doing it the same way everywhere keeps one code path.
+That keeps the file in the program that showed the picker, and the daemon never opens a path it was sent: it only checks text, the same way on every platform.
 
 ## Inside the app
 
