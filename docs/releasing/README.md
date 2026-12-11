@@ -2,10 +2,7 @@
 
 This page is for the maintainer cutting a release. It covers how a version of Snappy goes from `main` to a published GitHub release: setting the version, tagging, the workflow that builds every package, what each package is, and the secrets that let the macOS build be signed.
 
-After the GitHub release, these pages cover getting it into the other places people install from:
-
-- [Package managers](package-managers.md): Homebrew and winget.
-- [The Microsoft Store](microsoft-store.md)
+GitHub releases are the only place Snappy is published. After the release, [Package managers](package-managers.md) covers Homebrew and winget, which install from it.
 
 ## The short version
 

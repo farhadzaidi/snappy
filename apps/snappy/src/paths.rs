@@ -7,7 +7,7 @@ use snappy_engine::{Paths, file_names};
 use snappy_platform::launch;
 
 pub fn snappy_paths() -> Option<Paths> {
-    if let Some(folder) = one_folder(std::env::var_os(launch::HOME_ENV), package_data_folder) {
+    if let Some(folder) = one_folder(std::env::var_os(launch::HOME_ENV)) {
         return Some(Paths::in_folder(&folder));
     }
     let project = directories::ProjectDirs::from("", "", "Snappy")?;
@@ -64,7 +64,7 @@ fn macos_library_entries() -> Vec<String> {
 /// one folder holds every file, only Snappy's entries in it; then what the app's web view and
 /// the system keep for Snappy.
 pub fn uninstall_targets(paths: &Paths) -> Vec<PathBuf> {
-    let mut targets = if one_folder(std::env::var_os(launch::HOME_ENV), package_data_folder).is_some() {
+    let mut targets = if one_folder(std::env::var_os(launch::HOME_ENV)).is_some() {
         vec![
             paths.settings.clone(),
             paths.state_dir.clone(),
@@ -121,52 +121,20 @@ fn app_data() -> Vec<PathBuf> {
     folders
 }
 
-/// The one folder that holds every file, when there is one: `SNAPPY_HOME` when it's set, or
-/// else the folder an MSIX package keeps its files in.
-fn one_folder(home: Option<OsString>, package: impl FnOnce() -> Option<PathBuf>) -> Option<PathBuf> {
-    home.filter(|home| !home.is_empty())
-        .map(PathBuf::from)
-        .or_else(package)
-}
-
-#[cfg(windows)]
-fn package_data_folder() -> Option<PathBuf> {
-    snappy_windows::package_data_folder()
-}
-
-#[cfg(not(windows))]
-fn package_data_folder() -> Option<PathBuf> {
-    None
+/// The one folder that holds every file, when `SNAPPY_HOME` names one.
+fn one_folder(home: Option<OsString>) -> Option<PathBuf> {
+    home.filter(|home| !home.is_empty()).map(PathBuf::from)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn package() -> Option<PathBuf> {
-        Some(PathBuf::from("package"))
-    }
-
     #[test]
-    fn snappy_home_wins_over_the_package_folder() {
-        assert_eq!(
-            one_folder(Some("home".into()), package),
-            Some(PathBuf::from("home"))
-        );
-    }
-
-    #[test]
-    fn a_packaged_snappy_keeps_every_file_in_its_package_folder() {
-        assert_eq!(one_folder(None, package), Some(PathBuf::from("package")));
-        assert_eq!(
-            one_folder(Some(OsString::new()), package),
-            Some(PathBuf::from("package"))
-        );
-    }
-
-    #[test]
-    fn an_unpackaged_snappy_without_snappy_home_uses_the_usual_places() {
-        assert_eq!(one_folder(None, || None), None);
+    fn snappy_home_holds_every_file_only_when_set() {
+        assert_eq!(one_folder(Some("home".into())), Some(PathBuf::from("home")));
+        assert_eq!(one_folder(Some(OsString::new())), None);
+        assert_eq!(one_folder(None), None);
     }
 
     #[test]

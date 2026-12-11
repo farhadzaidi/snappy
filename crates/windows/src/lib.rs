@@ -26,7 +26,6 @@ mod main_state;
 mod managed;
 mod messages;
 mod overlay;
-mod package;
 mod platform;
 /// Snappy's own view of the desktop, for the tests to check against; built only for them.
 #[cfg(feature = "reference")]
@@ -40,5 +39,4 @@ pub use app::{App, Stopper};
 pub use console::attach_to_parent_console;
 pub use error::WindowsError;
 pub use instance::{Claim, Instance, RestartRequest, claim, request_quit, request_restart};
-pub use package::{package_data_folder, started_at_login};
 pub use platform::WindowsPlatform;

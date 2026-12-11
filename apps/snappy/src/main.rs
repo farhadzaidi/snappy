@@ -39,7 +39,7 @@ fn main() -> ExitCode {
             attach_to_terminal();
             uninstall::run(keep_settings)
         }
-        Request::Run { background } => run(background || started_at_login()),
+        Request::Run { background } => run(background),
     }
 }
 
@@ -70,18 +70,6 @@ fn attach_to_terminal() {
 
 #[cfg(not(windows))]
 fn attach_to_terminal() {}
-
-/// Whether the OS started the daemon at login without passing `--background`, as a packaged
-/// app's startup task on Windows does.
-#[cfg(windows)]
-fn started_at_login() -> bool {
-    snappy_windows::started_at_login()
-}
-
-#[cfg(not(windows))]
-fn started_at_login() -> bool {
-    false
-}
 
 /// Stop the running daemon so a new one can take over with every window where it is, the
 /// way `SIGUSR2` does elsewhere: Windows has no such signal.

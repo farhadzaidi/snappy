@@ -1,5 +1,5 @@
-//! Open at login without a package: the value `Snappy` under the current user's Run key,
-//! holding the daemon's quoted path and `--background`.
+//! Open at login: the value `Snappy` under the current user's Run key, holding the daemon's
+//! quoted path and `--background`.
 
 use std::path::Path;
 
@@ -16,7 +16,7 @@ const RUN_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 const VALUE: PCWSTR = w!("Snappy");
 
 /// What the Run value holds for `executable`.
-pub fn command_line(executable: &Path) -> String {
+fn command_line(executable: &Path) -> String {
     format!(
         "\"{}\" {}",
         executable.display(),
@@ -26,7 +26,7 @@ pub fn command_line(executable: &Path) -> String {
 
 /// Whether a stored command starts this executable. Paths compare without case, as
 /// Windows paths do.
-pub fn starts(command: &str, executable: &Path) -> bool {
+fn starts(command: &str, executable: &Path) -> bool {
     let quoted = format!("\"{}\"", executable.display()).to_lowercase();
     command.trim().to_lowercase().starts_with(&quoted)
 }
@@ -35,7 +35,7 @@ pub fn starts(command: &str, executable: &Path) -> bool {
 const DAEMON_FILE: &str = "snappy.exe";
 
 /// Whether a stored command starts a copy of Snappy, wherever it is.
-pub fn starts_any_copy(command: &str) -> bool {
+fn starts_any_copy(command: &str) -> bool {
     let Some(path) = command
         .trim()
         .strip_prefix('"')
@@ -81,13 +81,15 @@ fn stored() -> Option<String> {
     (read == ERROR_SUCCESS).then(|| from_wide(&buffer))
 }
 
-pub fn is_enabled(executable: &Path) -> bool {
-    stored().is_some_and(|command| starts(&command, executable))
+pub fn is_enabled() -> bool {
+    std::env::current_exe()
+        .is_ok_and(|executable| stored().is_some_and(|command| starts(&command, &executable)))
 }
 
-pub fn set_enabled(executable: &Path, on: bool) -> Result<(), String> {
+pub fn set_enabled(on: bool) -> Result<(), String> {
     let result = if on {
-        let command = wide(&command_line(executable));
+        let executable = std::env::current_exe().map_err(|_| messages::LOGIN_ITEM_NOT_CHANGED.to_owned())?;
+        let command = wide(&command_line(&executable));
         // SAFETY: the data is a null-terminated UTF-16 string of the given byte size.
         unsafe {
             RegSetKeyValueW(

@@ -12,7 +12,7 @@ These pages explain how Snappy's code works and why it's built that way. For set
 - **Write a test**: [Testing](testing.md).
 - **Run the tests that need a real desktop**: [Testing on a real desktop](sandboxes.md).
 - **Change how one desktop does something**: start with [Adapters](platforms/adapters.md), then the page for that desktop.
-- **Cut a release**, or publish to a store: [Releasing](releasing/README.md).
+- **Cut a release**: [Releasing](releasing/README.md).
 
 ## The desktops
 
@@ -28,4 +28,3 @@ These pages explain how Snappy's code works and why it's built that way. For set
 
 - [Releasing](releasing/README.md): setting the version, the release workflow, the packages, and signing.
 - [Package managers](releasing/package-managers.md): Homebrew and winget.
-- [The Microsoft Store](releasing/microsoft-store.md)

@@ -77,7 +77,7 @@ Arrows point from a crate to the ones it uses. Core sits at the bottom, so it ca
 Outside the crates:
 
 - `tools/` holds the scripts for checking, building the macOS app, regenerating the icon, releasing, and the test sandboxes (`tools/live/`).
-- `packaging/` holds what the installers and stores need.
+- `packaging/` holds what the installers and package managers need.
 - `assets/icon/` holds the icon's source files and what's generated from them.
 
 ## Where does my change go?

@@ -62,17 +62,11 @@ fn the_shell_script_forgets_the_receipt_the_mac_installer_leaves() {
 }
 
 #[test]
-fn the_powershell_script_names_the_daemons_window_and_the_installers_publisher() {
+fn the_powershell_script_names_the_installers_publisher() {
     let script = repository_file("tools/uninstall/uninstall.ps1");
-    assert!(script.contains("$DaemonWindowClass = 'Snappy.Daemon'"));
-    assert!(repository_file("crates/windows/src/app.rs").contains("w!(\"Snappy.Daemon\")"));
     assert!(script.contains("$Publisher = 'Syed F Zaidi'"));
     assert!(repository_file("packaging/windows/snappy.wxs").contains("Manufacturer=\"Syed F Zaidi\""));
     assert!(repository_file("packaging/windows/snappy.nsi").contains("!define PUBLISHER \"Syed F Zaidi\""));
-    assert!(
-        repository_file("packaging/msix/AppxManifest.xml.template")
-            .contains("<PublisherDisplayName>Syed F Zaidi</PublisherDisplayName>")
-    );
 }
 
 #[test]

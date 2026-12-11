@@ -92,8 +92,6 @@ winget install FarhadZaidi.Snappy
 1. Get `Snappy-<version>-windows-x64.msi` or `Snappy-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest). On an Arm PC, get the `arm64` one.
 2. Run it. It isn't signed yet, so SmartScreen may warn you: choose **More info**, then **Run anyway**.
 
-**Or from the Microsoft Store:** [Snappy - Window Zones](https://apps.microsoft.com/detail/9P50G9H8FQW8)
-
 ### Linux
 
 - Snappy needs Ubuntu 22.04 or newer, or glibc 2.35 or later on other distributions.
@@ -200,7 +198,6 @@ Or hold <kbd>Caps Lock</kbd>, once you turn that on in Settings.
 
 ## Updating
 
-- The Microsoft Store updates Snappy for you.
 - Homebrew: `brew upgrade`
 - winget: `winget upgrade FarhadZaidi.Snappy`
 - Downloads: install the newer one over the old one.
@@ -226,8 +223,7 @@ The script:
 - turns off **Open at login**, and gives Caps Lock back;
 - removes Snappy's GNOME extension;
 - deletes Snappy's settings;
-- removes Snappy the way you installed it, and asks before anything that needs an administrator;
-- for a copy from a store, cleans up the same way, then removes Snappy or asks you to.
+- removes Snappy the way you installed it, and asks before anything that needs an administrator.
 
 To keep your settings, add `--keep-settings` on macOS and Linux:
 

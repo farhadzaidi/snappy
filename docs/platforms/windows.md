@@ -1,6 +1,6 @@
 # Windows
 
-This page is for anyone working on Snappy's Windows adapter, `crates/windows`. It explains how Snappy finds and moves windows on Windows, watches drags, registers shortcuts, draws zones, and handles Caps Lock, virtual desktops, and the Microsoft Store package.
+This page is for anyone working on Snappy's Windows adapter, `crates/windows`. It explains how Snappy finds and moves windows on Windows, watches drags, registers shortcuts, draws zones, and handles Caps Lock, and virtual desktops.
 
 The adapter calls Win32 through the `windows` crate. A few things hold throughout:
 
@@ -94,23 +94,9 @@ Windows asks for none.
 - **One daemon.** A named mutex keeps a second daemon from running (`src/instance.rs`). A second launch signals a named event, which opens Snappy's window, and exits.
 - **Stopping for a restart.** Windows has no `SIGUSR2`, so `snappy.exe --stop-for-restart` sets another named event and waits for the daemon to exit.
 - **Quitting.** A close request to the hidden window, the session ending, and Ctrl+C or closing a console all quit as the tray's **Quit** does. `snappy --uninstall` sends that close request, then waits on the mutex for the daemon to exit.
-- **Uninstalling.** `snappy --uninstall` also removes the `Run` value when it starts any copy of Snappy (`src/uninstall.rs`). Caps Lock changes nothing in the system, so there's nothing to give back. The daemon is a windowed program with no console, so for a command it attaches to the terminal it was run from (`src/console.rs`). The Microsoft Store's copy can't be run from outside its package, so `tools/uninstall/uninstall.ps1` quits it with the same close request, then removes the package, which takes its files and startup task with it.
+- **Uninstalling.** `snappy --uninstall` also removes the `Run` value when it starts any copy of Snappy (`src/uninstall.rs`). Caps Lock changes nothing in the system, so there's nothing to give back. The daemon is a windowed program with no console, so for a command it attaches to the terminal it was run from (`src/console.rs`).
 - **`taskkill`** without `/F` can't close the daemon, because it only closes visible windows.
-- **Open at login** is a `Run` value under the current user's registry key, holding the daemon's path and `--background` (`src/login_item/`). Installed from the Microsoft Store, Snappy uses the package's startup task instead (below).
-
-## The MSIX package
-
-The Microsoft Store installs Snappy as an MSIX package ([The Microsoft Store](../releasing/microsoft-store.md)). Run from the package, the daemon and the app have the package's identity, which Snappy checks for with `GetCurrentPackageFullName` (`src/package.rs`). Three things change.
-
-**Open at login** is the package's startup task, `SnappyStartup`, which the package declares off. Snappy turns it on and off through Windows' startup task API (`src/login_item/`). It shows under Settings → Apps → Startup, where the user, or a policy, can hold it off or on. Snappy can't override that, so its switch says where to change it.
-
-A startup task can't pass `--background`. So the daemon asks Windows how it was started, and starts quietly when it was the startup task.
-
-**Files.** Windows quietly redirects a package's writes to `%APPDATA%` and `%LOCALAPPDATA%` into a private folder, which Explorer doesn't show at those paths. The debug log's path in Settings would then lead nowhere. So a packaged Snappy keeps every file in the package's own `LocalState` folder instead, laid out as with `SNAPPY_HOME`. Uninstalling removes it.
-
-**The registry.** Writes to the current user's registry go to the package's private copy too, which is why the `Run` value isn't used.
-
-The named mutex and events are the same in both, so a packaged and an unpackaged Snappy never run at the same time. The app starts from next to the daemon, inside the package's install folder, as anywhere else.
+- **Open at login** is a `Run` value under the current user's registry key, holding the daemon's path and `--background` (`src/login_item.rs`).
 
 ## Limitations
 
