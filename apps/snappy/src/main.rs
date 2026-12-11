@@ -13,10 +13,6 @@ use std::process::ExitCode;
 use arguments::Request;
 use runtime::Mode;
 
-/// How long `launch::STOP_FOR_RESTART` waits for the running daemon to exit.
-#[cfg(windows)]
-const RESTART_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
-
 /// The exit status for a command line Snappy can't follow.
 const USAGE_ERROR: u8 = 2;
 
@@ -30,11 +26,6 @@ fn main() -> ExitCode {
         }
     };
     match request {
-        #[cfg(windows)]
-        Request::StopForRestart => {
-            attach_to_terminal();
-            stop_for_restart()
-        }
         Request::Uninstall(options) => {
             attach_to_terminal();
             uninstall::run(options)
@@ -70,25 +61,6 @@ fn attach_to_terminal() {
 
 #[cfg(not(windows))]
 fn attach_to_terminal() {}
-
-/// Stop the running daemon so a new one can take over with every window where it is, the
-/// way `SIGUSR2` does elsewhere: Windows has no such signal.
-#[cfg(windows)]
-fn stop_for_restart() -> ExitCode {
-    match snappy_windows::request_restart(RESTART_WAIT) {
-        snappy_windows::RestartRequest::Stopped | snappy_windows::RestartRequest::NotRunning => {
-            ExitCode::SUCCESS
-        }
-        snappy_windows::RestartRequest::Unsupported => {
-            eprintln!("snappy: the running Snappy can't stop for a restart; end it with taskkill /F instead");
-            ExitCode::FAILURE
-        }
-        snappy_windows::RestartRequest::StillRunning => {
-            eprintln!("snappy: the running Snappy didn't stop");
-            ExitCode::FAILURE
-        }
-    }
-}
 
 #[cfg(target_os = "macos")]
 mod platform {

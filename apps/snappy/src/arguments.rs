@@ -2,8 +2,7 @@
 //! a mistyped or newer option never starts Snappy instead.
 //!
 //! `snappy [--background]` runs the daemon. `snappy uninstall [--delete-settings]
-//! [--keep-program] [--yes]` removes Snappy. On Windows, `snappy --stop-for-restart` stops the
-//! running daemon for a restart.
+//! [--keep-program] [--yes]` removes Snappy.
 
 use std::ffi::OsString;
 
@@ -14,9 +13,6 @@ use snappy_platform::launch;
 pub enum Request {
     /// Run as the daemon; `background` starts without opening the app's window.
     Run { background: bool },
-    /// Stop the running daemon for a restart.
-    #[cfg(windows)]
-    StopForRestart,
     /// Quit the running daemon, remove everything Snappy added and its files, and remove the
     /// program.
     Uninstall(UninstallOptions),
@@ -54,24 +50,16 @@ pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Request, A
             .map_err(|argument| argument.to_string_lossy().into_owned())
     });
     let mut background = false;
-    #[cfg(windows)]
-    let mut stop_for_restart = false;
     let mut first = true;
     while let Some(argument) = arguments.next() {
         let text = argument.map_err(ArgumentError::Unknown)?;
         match text.as_str() {
             launch::UNINSTALL if first => return uninstall(arguments),
             launch::BACKGROUND => background = true,
-            #[cfg(windows)]
-            launch::STOP_FOR_RESTART => stop_for_restart = true,
             _ if text.starts_with(launch::PROCESS_SERIAL_NUMBER_PREFIX) => {}
             _ => return Err(ArgumentError::Unknown(text)),
         }
         first = false;
-    }
-    #[cfg(windows)]
-    if stop_for_restart {
-        return Ok(Request::StopForRestart);
     }
     Ok(Request::Run { background })
 }
@@ -171,18 +159,11 @@ mod tests {
         assert_eq!(parsed(&["-psn_0_12345"]), Ok(Request::Run { background: false }));
     }
 
-    #[cfg(not(windows))]
     #[test]
-    fn stopping_for_a_restart_is_a_flag_only_windows_has() {
+    fn there_is_no_flag_to_stop_for_a_restart() {
         assert_eq!(
             parsed(&["--stop-for-restart"]),
             Err(ArgumentError::Unknown("--stop-for-restart".to_owned()))
         );
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn stopping_for_a_restart_is_a_request_of_its_own() {
-        assert_eq!(parsed(&["--stop-for-restart"]), Ok(Request::StopForRestart));
     }
 }

@@ -23,6 +23,13 @@ SetCompressor /SOLID lzma
 !define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 ; The class of the running daemon's hidden window.
 !define DAEMON_WINDOW_CLASS "Snappy.Daemon"
+; The named event that stops the running daemon for a restart, leaving hidden windows hidden.
+!define RESTART_EVENT "Local\Snappy.Restart"
+; EVENT_MODIFY_STATE, the right to set an event.
+!define EVENT_MODIFY_STATE 0x0002
+
+; 1 when the install stopped a running Snappy, which it then starts again.
+Var Restart
 
 Name "${PRODUCT}"
 OutFile "${OUTFILE}"
@@ -57,22 +64,47 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
     ${If} $0 <> 0
         DetailPrint "Quitting Snappy..."
         SendMessage $0 ${WM_CLOSE} 0 0 /TIMEOUT=5000
-        StrCpy $1 0
-        ${Do}
-            Sleep 200
-            FindWindow $0 "${DAEMON_WINDOW_CLASS}"
-            ${If} $0 = 0
-                ${ExitDo}
-            ${EndIf}
-            IntOp $1 $1 + 1
-        ${LoopUntil} $1 >= 150
-        ; Give the process a moment to let go of its files after its window closes.
-        Sleep 1000
+        !insertmacro WaitForSnappy
+    ${EndIf}
+!macroend
+
+; Waits up to 30 seconds for the daemon's hidden window to go away, as it does when the daemon
+; exits, then a moment more for the process to let go of its files.
+!macro WaitForSnappy
+    StrCpy $1 0
+    ${Do}
+        Sleep 200
+        FindWindow $0 "${DAEMON_WINDOW_CLASS}"
+        ${If} $0 = 0
+            ${ExitDo}
+        ${EndIf}
+        IntOp $1 $1 + 1
+    ${LoopUntil} $1 >= 150
+    Sleep 1000
+!macroend
+
+; Stops a running Snappy for a restart before its files are replaced, the way the macOS
+; installer package does, so windows hidden in other workspaces stay hidden. Sets $Restart
+; when it did, so the install starts Snappy again afterwards.
+!macro StopSnappyForRestart
+    StrCpy $Restart 0
+    FindWindow $0 "${DAEMON_WINDOW_CLASS}"
+    ${If} $0 <> 0
+        System::Call 'kernel32::OpenEventW(i ${EVENT_MODIFY_STATE}, i 0, w "${RESTART_EVENT}") p .r2'
+        ${If} $2 != 0
+            DetailPrint "Stopping Snappy for the update..."
+            System::Call 'kernel32::SetEvent(p r2)'
+            System::Call 'kernel32::CloseHandle(p r2)'
+            !insertmacro WaitForSnappy
+            StrCpy $Restart 1
+        ${Else}
+            !insertmacro QuitSnappy
+        ${EndIf}
     ${EndIf}
 !macroend
 
 Section "Snappy"
-    !insertmacro QuitSnappy
+    !insertmacro StopSnappyForRestart
 
     SetOutPath "$INSTDIR"
     File "${BINDIR}\snappy.exe"
@@ -91,6 +123,11 @@ Section "Snappy"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
+
+    ${If} $Restart = 1
+        DetailPrint "Starting Snappy again..."
+        Exec '"$INSTDIR\snappy.exe" --background'
+    ${EndIf}
 SectionEnd
 
 Section "Uninstall"

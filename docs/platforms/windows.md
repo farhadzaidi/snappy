@@ -92,7 +92,7 @@ Windows asks for none.
 ## Starting, quitting, and starting at login
 
 - **One daemon.** A named mutex keeps a second daemon from running (`src/instance.rs`). A second launch signals a named event, which opens Snappy's window, and exits.
-- **Stopping for a restart.** Windows has no `SIGUSR2`, so `snappy.exe --stop-for-restart` sets another named event and waits for the daemon to exit.
+- **Stopping for a restart.** Windows has no `SIGUSR2`, so setting another named event, `Local\Snappy.Restart`, stops the daemon for a restart. Both installers set it before replacing a running Snappy, wait for it to exit, and start it again with `--background` once the new files are in place (`packaging/windows/`).
 - **Quitting.** A close request to the hidden window, the session ending, and Ctrl+C or closing a console all quit as the tray's **Quit** does. `snappy uninstall` sends that close request, then waits on the mutex for the daemon to exit.
 - **Uninstalling.** `snappy uninstall` also removes the `Run` value when it starts any copy of Snappy (`src/uninstall.rs`). Caps Lock changes nothing in the system, so there's nothing to give back. Then it finds the installer's entry under Settings → Apps and hands the program to that installer's uninstaller, which a hidden PowerShell starts once `snappy uninstall` has exited, since a running program can't delete itself (`src/installation.rs`). The daemon is a windowed program with no console, so for a command it attaches to the terminal it was run from (`src/console.rs`).
 - **`taskkill`** without `/F` can't close the daemon, because it only closes visible windows.

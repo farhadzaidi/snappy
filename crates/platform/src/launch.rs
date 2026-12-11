@@ -3,9 +3,6 @@
 
 /// Start without opening the app's window, as at login.
 pub const BACKGROUND: &str = "--background";
-/// Stop the running daemon the way installing a new build does, leaving every window where
-/// it is, and wait for it to exit.
-pub const STOP_FOR_RESTART: &str = "--stop-for-restart";
 /// The subcommand that quits the running daemon, bringing back every window it hid, removes
 /// everything Snappy added to the system and its files except the settings, then removes the
 /// program the way it was installed: `snappy uninstall`.

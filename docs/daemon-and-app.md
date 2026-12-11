@@ -7,7 +7,6 @@ This page is for anyone changing how Snappy starts, stops, or talks to its windo
 The daemon, `snappy`, understands one subcommand, these flags, and two environment variables. Their names are defined in `crates/platform/src/launch.rs`, and `apps/snappy/src/arguments.rs` reads them.
 
 - `--background` starts it quietly, as the login item does. Started any other way, as when someone opens Snappy from a launcher, it also opens Snappy's window.
-- `--stop-for-restart` is for Windows only. It asks the running daemon to stop for a restart, and waits for it to exit. [Quitting, or stopping for a restart](#quitting-or-stopping-for-a-restart) explains why that's different from quitting.
 - `snappy uninstall` removes Snappy: everything it added, its files, and the program. After it, `--delete-settings` deletes the settings file too, `--keep-program` leaves the program, and `--yes` goes ahead without asking. [Uninstalling](#uninstalling) explains it.
 - `SNAPPY_HOME=<folder>` keeps every file Snappy writes in that folder instead of the usual places. The tests use it to run the daemon against scratch settings.
 - `SNAPPY_DEBUG=1` turns the debug log on, whatever the settings say.
@@ -124,7 +123,7 @@ The daemon can stop in two ways, and the difference is what happens to windows h
 
 **Quitting** brings every hidden window back on screen first. The menu's **Quit** does this. So do `SIGTERM`, `SIGINT`, and `SIGHUP` on macOS and Linux, a quit Apple Event on macOS (logging out sends one, and so do scripts), and on Windows a close request, the session ending, or Ctrl+C in a console.
 
-**Stopping for a restart** leaves every window where it is. `SIGUSR2` does this on macOS and Linux, and `snappy --stop-for-restart` on Windows, which has no such signal. The next start puts each window back in its workspace without moving it.
+**Stopping for a restart** leaves every window where it is. `SIGUSR2` does this on macOS and Linux, and on Windows, which has no such signal, setting the named event `Local\Snappy.Restart`. The installers do this before replacing a running Snappy, and start it again afterwards. The next start puts each window back in its workspace without moving it.
 
 A crash leaves things as stopping for a restart does. [Restarts](features.md#after-a-restart-or-a-crash) explains how windows are recognized again.
 
@@ -182,7 +181,11 @@ On Windows, in PowerShell:
 
 ```powershell
 $dest = "$env:LOCALAPPDATA\Programs\Snappy"
-Start-Process -Wait "$dest\snappy.exe" -ArgumentList "--stop-for-restart"
+$running = Get-Process snappy -ErrorAction SilentlyContinue
+if ($running) {
+    [System.Threading.EventWaitHandle]::OpenExisting('Local\Snappy.Restart').Set() | Out-Null
+    $running | Wait-Process -Timeout 30
+}
 Copy-Item target\release\snappy.exe, target\release\snappy-app.exe $dest
 & "$dest\snappy.exe" --background
 ```

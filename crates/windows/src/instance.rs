@@ -1,9 +1,9 @@
 //! One daemon per session: the first launch holds the named mutex
 //! `Local\Snappy.Daemon`; a second launch signals the named event
 //! `Local\Snappy.OpenApp`, which carries no other command, and exits. Setting the
-//! named event `Local\Snappy.Restart`, as `snappy --stop-for-restart` does, stops the
-//! daemon for a restart: windows stay where they are, and the next launch puts them back
-//! in their workspaces. `snappy uninstall` sends the daemon's hidden window a close
+//! named event `Local\Snappy.Restart` (`RESTART_EVENT`), as the installers do before
+//! replacing the program, stops the daemon for a restart: windows stay where they are, and
+//! the next launch puts them back in their workspaces. `snappy uninstall` sends the daemon's hidden window a close
 //! request instead, which quits it as its menu's Quit does.
 
 use std::sync::mpsc::Sender;
@@ -24,10 +24,12 @@ use windows::core::{PCWSTR, w};
 
 use crate::app::CLASS;
 use crate::handle::OwnedHandle;
+use crate::wide::wide;
 
 const DAEMON_MUTEX: PCWSTR = w!(r"Local\Snappy.Daemon");
 const OPEN_APP_EVENT: PCWSTR = w!(r"Local\Snappy.OpenApp");
-const RESTART_EVENT: PCWSTR = w!(r"Local\Snappy.Restart");
+/// Set by the installers and the live suite; the daemon stops for a restart when it's set.
+pub const RESTART_EVENT: &str = r"Local\Snappy.Restart";
 
 pub enum Claim {
     Primary(Instance),
@@ -59,8 +61,12 @@ pub fn claim() -> std::io::Result<Claim> {
     // SAFETY: creates the auto-reset event a second launch signals.
     let open_app =
         OwnedHandle(unsafe { CreateEventW(None, false, false, OPEN_APP_EVENT) }.map_err(io_error)?);
-    // SAFETY: creates the auto-reset event a restart request signals.
-    let restart = OwnedHandle(unsafe { CreateEventW(None, false, false, RESTART_EVENT) }.map_err(io_error)?);
+    let restart_name = wide(RESTART_EVENT);
+    // SAFETY: creates the auto-reset event a restart request signals; the name is
+    // null-terminated and outlives the call.
+    let restart = OwnedHandle(
+        unsafe { CreateEventW(None, false, false, PCWSTR(restart_name.as_ptr())) }.map_err(io_error)?,
+    );
     // SAFETY: an unnamed manual-reset event that stops the listener.
     let stop = OwnedHandle(unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.map_err(io_error)?);
     Ok(Claim::Primary(Instance {
@@ -81,36 +87,6 @@ fn set_named_event(name: PCWSTR) -> bool {
     let event = OwnedHandle(event);
     // SAFETY: a valid event handle.
     unsafe { SetEvent(event.0) }.is_ok()
-}
-
-/// What asking the running daemon to stop for a restart came to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RestartRequest {
-    /// The daemon stopped, leaving every window where it was.
-    Stopped,
-    /// No daemon was running.
-    NotRunning,
-    /// The daemon runs but is a build that can't stop for a restart.
-    Unsupported,
-    /// The daemon was asked but still runs after the wait.
-    StillRunning,
-}
-
-/// Asks the running daemon to stop for a restart, then waits up to `wait` for it to exit.
-pub fn request_restart(wait: Duration) -> RestartRequest {
-    // SAFETY: opens the daemon's mutex only to wait on it.
-    let Ok(mutex) = (unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, DAEMON_MUTEX) }) else {
-        return RestartRequest::NotRunning;
-    };
-    let mutex = OwnedHandle(mutex);
-    if !set_named_event(RESTART_EVENT) {
-        return RestartRequest::Unsupported;
-    }
-    if waited_for_exit(&mutex, wait) {
-        RestartRequest::Stopped
-    } else {
-        RestartRequest::StillRunning
-    }
 }
 
 /// Asks the running daemon to quit as its menu's Quit does, with a close request to its
@@ -202,6 +178,27 @@ impl Drop for Instance {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn repository_file(path: &str) -> String {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join(path),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn both_installers_stop_snappy_for_a_restart_with_its_own_event() {
+        assert!(
+            repository_file("packaging/windows/snappy.nsi")
+                .contains(&format!("!define RESTART_EVENT \"{RESTART_EVENT}\""))
+        );
+        assert!(
+            repository_file("packaging/windows/stop-for-restart.ps1")
+                .contains(&format!("OpenExisting('{RESTART_EVENT}')"))
+        );
+    }
 
     #[test]
     fn the_listener_reports_second_launches_and_restart_requests_and_stops_otherwise() {

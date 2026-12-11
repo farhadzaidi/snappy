@@ -126,7 +126,7 @@ impl Daemon {
     /// Stop the daemon the way installing a new build does, leaving every window where it
     /// is, then start it again.
     pub fn restart(&self) -> Result<(), String> {
-        processes::request_restart(&self.app)?;
+        processes::request_restart()?;
         let started = Instant::now();
         while self.is_running() {
             if started.elapsed() > LAUNCH_TIMEOUT {
@@ -241,7 +241,6 @@ pub fn daemon_pid() -> Option<i32> {
 /// Finding and stopping the daemon by its process name.
 #[cfg(unix)]
 mod processes {
-    use std::path::Path;
     use std::process::Command;
 
     const PROCESS: &str = "snappy";
@@ -255,7 +254,7 @@ mod processes {
     }
 
     /// SIGUSR2, which stops the daemon for a restart.
-    pub fn request_restart(_app: &Path) -> Result<(), String> {
+    pub fn request_restart() -> Result<(), String> {
         let status = Command::new("pkill")
             .args(["-USR2", "-x", PROCESS])
             .status()
@@ -297,10 +296,11 @@ mod processes {
 
 #[cfg(windows)]
 mod processes {
-    use std::path::Path;
     use std::process::Command;
 
-    use snappy_platform::launch;
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{EVENT_MODIFY_STATE, OpenEventW, SetEvent};
+    use windows::core::PCWSTR;
 
     const IMAGE: &str = "snappy.exe";
 
@@ -311,16 +311,20 @@ mod processes {
         }
     }
 
-    /// The daemon's own `--stop-for-restart`, which waits for it to exit.
-    pub fn request_restart(app: &Path) -> Result<(), String> {
-        let status = Command::new(app)
-            .arg(launch::STOP_FOR_RESTART)
-            .status()
-            .map_err(|error| error.to_string())?;
-        status
-            .success()
-            .then_some(())
-            .ok_or_else(|| format!("snappy --stop-for-restart exited with {status}"))
+    /// Sets the event the daemon stops for a restart on, as the installers do.
+    pub fn request_restart() -> Result<(), String> {
+        let name: Vec<u16> = snappy_windows::RESTART_EVENT
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        // SAFETY: the name is null-terminated and outlives the call.
+        let event = unsafe { OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(name.as_ptr())) }
+            .map_err(|error| format!("Snappy isn't waiting for a restart: {}", error.message()))?;
+        // SAFETY: a valid event handle, closed once set.
+        let set = unsafe { SetEvent(event) };
+        // SAFETY: the handle isn't used after this.
+        let _ = unsafe { CloseHandle(event) };
+        set.map_err(|error| error.message())
     }
 
     pub fn kill() {

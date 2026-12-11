@@ -75,6 +75,11 @@ foreach ($program in 'snappy.exe', 'snappy-app.exe') {
     if (-not (Test-Path (Join-Path $binaries $program))) { throw "Missing $binaries\$program" }
 }
 
+# PowerShell's -EncodedCommand: base64 of the script's UTF-16 text.
+function Get-EncodedScript([string] $Path) {
+    [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes((Get-Content -Raw -LiteralPath $Path)))
+}
+
 $msi = Join-Path $out "Snappy-$version-windows-$Arch.msi"
 Invoke-Checked $wix @(
     'build', 'packaging\windows\snappy.wxs',
@@ -83,6 +88,8 @@ Invoke-Checked $wix @(
     '-d', "Version=$version",
     '-d', "BinDir=$binaries",
     '-d', "Root=$root",
+    '-d', "StopForRestart=$(Get-EncodedScript 'packaging\windows\stop-for-restart.ps1')",
+    '-d', "StartAfterRestart=$(Get-EncodedScript 'packaging\windows\start-after-restart.ps1')",
     '-o', $msi
 )
 

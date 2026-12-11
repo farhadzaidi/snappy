@@ -39,5 +39,5 @@ mod wide;
 pub use app::{App, Stopper};
 pub use console::attach_to_parent_console;
 pub use error::WindowsError;
-pub use instance::{Claim, Instance, RestartRequest, claim, request_quit, request_restart};
+pub use instance::{Claim, Instance, RESTART_EVENT, claim, request_quit};
 pub use platform::WindowsPlatform;

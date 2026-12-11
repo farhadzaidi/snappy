@@ -4,6 +4,9 @@
 
     wix build -arch <x64|arm64> -ext WixToolset.Util.wixext
       -d Version=<version> -d BinDir=<folder with snappy.exe and snappy-app.exe> -d Root=<repository>
+      -d StopForRestart=<stop-for-restart.ps1, encoded> -d StartAfterRestart=<start-after-restart.ps1, encoded>
+
+  The two scripts go to PowerShell's -EncodedCommand, base64 of their UTF-16 text.
 
   A per-user install, with no administrator rights, into %LOCALAPPDATA%\Programs\Snappy,
   where the README's manual install puts Snappy too.
@@ -64,7 +67,23 @@
                      Value="1" KeyPath="yes" />
     </Component>
 
-    <!-- Quit a running Snappy before its files are replaced or removed. A session-end
+    <!-- Installing over a running Snappy stops it for a restart first, as the macOS installer
+         package does, so windows hidden in other workspaces stay hidden, and starts it again
+         once the new files are in place. stop-for-restart.ps1 sets the event the daemon stops
+         for a restart on, Local\Snappy.Restart, waits for it to exit, and leaves a mark in
+         %TEMP% for start-after-restart.ps1. Both run before and after the whole install, as
+         the user, so the old package's removal in a major upgrade finds Snappy stopped. -->
+    <CustomAction Id="SetStopForRestart" Property="WixQuietExecCmdLine"
+                  Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(var.StopForRestart)" />
+    <CustomAction Id="StopForRestart" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
+                  Execute="immediate" Return="ignore" />
+    <CustomAction Id="SetStartAfterRestart" Property="WixQuietExecCmdLine"
+                  Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(var.StartAfterRestart)" />
+    <CustomAction Id="StartAfterRestart" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
+                  Execute="immediate" Return="ignore" />
+
+    <!-- Otherwise quit a running Snappy before its files are replaced or removed: on
+         uninstalling, and for a Snappy that didn't stop for a restart. A session-end
          message makes Snappy quit as it does from its menu, bringing every hidden workspace
          window back on screen, and answer only once it has. Ending the process is the last
          resort, for a Snappy that hasn't quit after the timeout. -->
@@ -84,6 +103,10 @@
     <CustomAction Id="RemoveLoginItem" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
                   Execute="deferred" Impersonate="yes" Return="ignore" />
     <InstallExecuteSequence>
+      <Custom Action="SetStopForRestart" After="AppSearch" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="StopForRestart" After="SetStopForRestart" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="SetStartAfterRestart" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="StartAfterRestart" After="SetStartAfterRestart" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="RemoveLoginItem" After="InstallInitialize"
               Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND LOGINITEM ~&gt;&lt; INSTALLFOLDER" />
     </InstallExecuteSequence>
