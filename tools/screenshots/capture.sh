@@ -1,5 +1,5 @@
 #!/bin/bash
-# Regenerate the README's images, and drafts for the store listings, all in containers.
+# Regenerate the README's images, all in containers.
 #
 #   tools/screenshots/capture.sh            # the desktop, then the app
 #   tools/screenshots/capture.sh desktop    # the animation of windows snapping into zones
@@ -10,8 +10,7 @@
 # the drags, and the frames become assets/screenshots/snapping.webp. The app: the UI in
 # Playwright's container (as tools/e2e.sh runs it), which turns its captures into the
 # README's WebP images in assets/screenshots/. Everything else lands in target/screenshots/:
-# the frames, the raw captures, and PNG drafts sized for the Microsoft Store and the Mac App
-# Store.
+# the frames and the raw captures.
 #
 # Needs Docker, `pnpm -C apps/app/ui install`, and the WebAssembly tools from CONTRIBUTING.md.
 set -euo pipefail
@@ -74,4 +73,4 @@ case "$what" in
     *) echo "Usage: $0 [all|desktop|app]" >&2; exit 2 ;;
 esac
 echo "README images: $root/assets/screenshots"
-echo "Store drafts, frames, and raw captures: $root/target/screenshots"
+echo "Frames and raw captures: $root/target/screenshots"

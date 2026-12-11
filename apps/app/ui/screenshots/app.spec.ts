@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { test, type Page } from "@playwright/test";
 
 import { layoutAction, layoutCard, openApp, showPage, zone } from "../e2e/support";
-import { CAPTURES, README_SHOTS, readmeCapture } from "./paths";
+import { README_SHOTS, readmeCapture } from "./paths";
 
 type Shot = "layouts" | "editor" | "workspaces" | "settings";
 
@@ -66,32 +66,6 @@ test.describe("for the README", () => {
     test(shot, async ({ page }) => {
       await openApp(page, "macos");
       await capture(page, shot, readmeCapture(shot), { whole: true });
-    });
-  }
-});
-
-const STORE_SHOTS: Shot[] = ["layouts", "editor", "workspaces", "settings"];
-
-test.describe("for the Mac App Store", () => {
-  // 2880×1800, one of the 16:10 sizes App Store Connect takes.
-  test.use({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-
-  for (const shot of STORE_SHOTS) {
-    test(shot, async ({ page }) => {
-      await openApp(page, "macos", "app-store");
-      await capture(page, shot, new URL(`store/mac-app-store/${shot}.png`, CAPTURES));
-    });
-  }
-});
-
-test.describe("for the Microsoft Store", () => {
-  // 1920×1080, above the Store's 1366×768 minimum.
-  test.use({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
-
-  for (const shot of STORE_SHOTS) {
-    test(shot, async ({ page }) => {
-      await openApp(page, "windows");
-      await capture(page, shot, new URL(`store/microsoft-store/${shot}.png`, CAPTURES));
     });
   }
 });

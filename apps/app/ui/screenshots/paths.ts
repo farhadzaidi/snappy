@@ -1,8 +1,8 @@
-/** Where the captures go, from this folder: drafts in the build output, the README's images in assets. */
+/** Where the captures go, from this folder: raw captures in the build output, the README's images in assets. */
 
 const repository = new URL("../../../../", import.meta.url);
 
-/** Raw captures and store drafts, not committed. */
+/** Raw captures, not committed. */
 export const CAPTURES = new URL("target/screenshots/", repository);
 
 /** The README's images, committed. */
