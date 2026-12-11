@@ -546,7 +546,6 @@ impl Platform for KWinPlatform {
             parking: ParkingPolicy::Desktop,
             restacking: Restacking::Lower { stack_below: false },
             needs_permission: false,
-            caps_lock_unavailable: None,
         }
     }
 

@@ -271,7 +271,6 @@ impl Platform for MacPlatform {
             // Accessibility raises another app's window but has no way to lower one.
             restacking: Restacking::RaiseOnly,
             needs_permission: true,
-            caps_lock_unavailable: caps_lock::UNAVAILABLE,
         }
     }
 

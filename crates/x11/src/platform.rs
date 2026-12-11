@@ -306,7 +306,6 @@ impl Platform for X11Platform {
             parking: ParkingPolicy::Desktop,
             restacking: Restacking::Lower { stack_below: true },
             needs_permission: false,
-            caps_lock_unavailable: None,
         }
     }
 

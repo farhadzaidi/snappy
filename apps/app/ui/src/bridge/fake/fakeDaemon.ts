@@ -7,7 +7,7 @@ import type { Bridge, Transport } from "../bridge";
 import type { AppState, Command, ToApp } from "../protocol";
 import type { FakeFiles } from "./fakeFiles";
 import type { FakeWindow } from "./fakeWindow";
-import { FAKE_DISPLAYS, initialState, type FakeBuild } from "./fixtures";
+import { FAKE_DISPLAYS, initialState } from "./fixtures";
 import { applyCommand } from "./reducer";
 
 /** The daemon's protocol version; `snappy-ipc` checks this copy matches its own. */
@@ -31,8 +31,8 @@ export class FakeDaemon implements Transport {
   /** Probe answers kept back, while `holdProbeAnswers` holds them. */
   private heldProbeAnswers: ToApp[] | null = null;
 
-  constructor(platform: PlatformName, build: FakeBuild = "github") {
-    this.state = initialState(platform, build);
+  constructor(platform: PlatformName) {
+    this.state = initialState(platform);
   }
 
   listen(onMessage: (message: ToApp) => void): () => void {

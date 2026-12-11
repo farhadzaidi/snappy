@@ -86,7 +86,7 @@ This serves the app at http://localhost:5179, against a fake daemon that runs in
 pnpm -C apps/app/ui dev
 ```
 
-- The page shows macOS's controls. Add `?platform=windows` or `?platform=linux` to the address for another platform's, and `&build=app-store` for the Mac App Store build's.
+- The page shows macOS's controls. Add `?platform=windows` or `?platform=linux` to the address for another platform's.
 - In the browser console, `window.snappyFake` is the fake daemon.
 - `SNAPPY_UI_PORT` picks another port.
 

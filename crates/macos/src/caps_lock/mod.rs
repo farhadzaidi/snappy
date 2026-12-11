@@ -14,6 +14,6 @@ mod modifier_keys;
 mod tap;
 mod toggle;
 
-pub use holding::{UNAVAILABLE, hold_as, restore, undo, unmap};
+pub use holding::{hold_as, restore, undo, unmap};
 pub use tap::{key_changed, stop};
 pub use toggle::toggle;

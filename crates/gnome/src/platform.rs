@@ -565,7 +565,6 @@ impl Platform for GnomePlatform {
             parking: ParkingPolicy::Desktop,
             restacking: Restacking::Lower { stack_below: false },
             needs_permission: false,
-            caps_lock_unavailable: None,
         }
     }
 

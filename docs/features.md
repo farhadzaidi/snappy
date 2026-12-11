@@ -208,9 +208,3 @@ Users can choose to have Caps Lock stand for the Snappy key while it's held. Tap
 On some systems, holding Caps Lock as the Snappy key changes the system's keyboard settings. While such a change is in place, the engine keeps what's needed to undo it in `caps-lock.json`. If Snappy crashes, the next start undoes the change before doing anything else.
 
 If the system's keyboard settings change while Snappy is running, the adapter reports Caps Lock lost. The engine then sets it up again on top of the new settings, unless those now remap Caps Lock themselves.
-
-### Builds where it can't work
-
-The Mac App Store build can't remap keys at all. Its adapter says so up front, with a sentence for the user.
-
-The engine passes that sentence to the app, which shows the setting turned off and disabled, with the sentence underneath. The engine also treats the setting as off, even if the settings file says on, as one imported from another build might. It never asks the adapter, so nothing about Caps Lock appears when Snappy starts, and turning the setting on is refused with the same sentence.

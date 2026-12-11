@@ -291,7 +291,6 @@ impl Platform for WindowsPlatform {
             parking: ParkingPolicy::OffScreen,
             restacking: Restacking::Lower { stack_below: true },
             needs_permission: false,
-            caps_lock_unavailable: None,
         }
     }
 

@@ -23,8 +23,6 @@ pub struct FakePlatform {
     pub parking: ParkingPolicy,
     pub restacking: Restacking,
     pub needs_permission: bool,
-    /// Why Caps Lock can never be the Snappy key, as a build without it declares.
-    pub caps_lock_unavailable: Option<&'static str>,
     /// What `live_control` answers.
     pub live_control: LiveControl,
     /// What `notes` answers.
@@ -142,7 +140,6 @@ impl Default for FakePlatform {
             parking: ParkingPolicy::CornerSliver,
             restacking: Restacking::RaiseOnly,
             needs_permission: true,
-            caps_lock_unavailable: None,
             live_control: LiveControl::Available,
             notes: Vec::new(),
             remedies: Vec::new(),
@@ -438,7 +435,6 @@ impl Platform for FakePlatform {
             parking: self.parking,
             restacking: self.restacking,
             needs_permission: self.needs_permission,
-            caps_lock_unavailable: self.caps_lock_unavailable,
         }
     }
 
