@@ -86,4 +86,14 @@ describe("uninstalling", () => {
       daemonConnected: true,
     });
   });
+  it("OK after a complete uninstall closes the app", async () => {
+    const uninstaller = new FakeUninstaller();
+    const uninstalling = new Uninstalling(uninstaller);
+    uninstalling.finish();
+    expect(uninstaller.quitCount).toBe(0);
+    uninstalling.ask();
+    await uninstalling.start(false);
+    uninstalling.finish();
+    expect(uninstaller.quitCount).toBe(1);
+  });
 });

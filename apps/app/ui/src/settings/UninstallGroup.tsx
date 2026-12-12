@@ -13,12 +13,12 @@ import { Uninstalling, type UninstallStep } from "./uninstalling";
 
 const TITLES: Record<UninstallStep["step"], string> = {
   asking: "Uninstall Snappy?",
-  running: "Uninstalling Snappy…",
+  running: "Uninstalling Snappy",
   uninstalled: "Snappy is uninstalled",
-  failed: "Snappy isn't fully uninstalled",
+  failed: "Couldn't uninstall Snappy",
 };
 
-/** The button that removes Snappy, and the dialog that asks first and then follows along. */
+/** The button that removes Snappy, and the dialog that asks first, then shows a spinner and the result. */
 export function UninstallGroup() {
   const { bridge } = useServices();
   const [uninstalling] = useState(() => new Uninstalling(bridge.uninstaller));
@@ -32,7 +32,7 @@ export function UninstallGroup() {
     >
       <div className="button-row">
         <Button variant="destructive" onClick={() => uninstalling.ask()}>
-          Uninstall Snappy…
+          Uninstall Snappy
         </Button>
       </div>
       {step !== null && <UninstallDialog step={step} uninstalling={uninstalling} />}
@@ -46,18 +46,13 @@ function UninstallDialog({ step, uninstalling }: { step: UninstallStep; uninstal
   const close = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const messageId = useId();
-  const log = useRef<HTMLOListElement>(null);
-  const lines = step.step === "asking" ? [] : step.lines;
 
   useEffect(() => cancel.current?.focus(), []);
   useEffect(() => {
-    if (step.step === "failed") {
+    if (step.step === "failed" || step.step === "uninstalled") {
       close.current?.focus();
     }
   }, [step.step]);
-  useEffect(() => {
-    log.current?.lastElementChild?.scrollIntoView({ block: "nearest" });
-  }, [lines.length]);
 
   return (
     <div className="dialog-backdrop">
@@ -73,7 +68,7 @@ function UninstallDialog({ step, uninstalling }: { step: UninstallStep; uninstal
             event.stopPropagation();
             if (step.step === "asking") {
               uninstalling.cancel();
-            } else {
+            } else if (step.step === "failed") {
               uninstalling.close();
             }
           } else if (event.key === "Tab") {
@@ -87,9 +82,13 @@ function UninstallDialog({ step, uninstalling }: { step: UninstallStep; uninstal
         <h2 id={titleId} className="dialog-title">
           {TITLES[step.step]}
         </h2>
-        <p id={messageId} className="dialog-message">
-          {message(step)}
-        </p>
+        {step.step === "running" ? (
+          <div id={messageId} className="uninstall-spinner" role="status" aria-label="Uninstalling" />
+        ) : (
+          <p id={messageId} className="dialog-message">
+            {message(step)}
+          </p>
+        )}
         {step.step === "asking" && (
           <label className="checkbox">
             <input
@@ -100,13 +99,6 @@ function UninstallDialog({ step, uninstalling }: { step: UninstallStep; uninstal
             Also delete my settings
           </label>
         )}
-        {lines.length > 0 && (
-          <ol ref={log} className="uninstall-log" aria-label="What the uninstall did" aria-live="polite">
-            {lines.map((line, index) => (
-              <li key={index}>{line}</li>
-            ))}
-          </ol>
-        )}
         {step.step === "asking" && (
           <div className="dialog-actions">
             <Button ref={cancel} onClick={() => uninstalling.cancel()}>
@@ -114,6 +106,13 @@ function UninstallDialog({ step, uninstalling }: { step: UninstallStep; uninstal
             </Button>
             <Button variant="destructive" onClick={() => void uninstalling.start(deleteSettings)}>
               Uninstall
+            </Button>
+          </div>
+        )}
+        {step.step === "uninstalled" && (
+          <div className="dialog-actions">
+            <Button ref={close} variant="primary" onClick={() => uninstalling.finish()}>
+              OK
             </Button>
           </div>
         )}
@@ -134,10 +133,10 @@ function message(step: UninstallStep): string {
     case "asking":
       return "Snappy quits, brings back any windows it hid, and removes itself from this computer.";
     case "running":
-      return "This takes a moment. Your password may be asked for to remove the program.";
+      return "";
     case "uninstalled":
-      return "Snappy closes in a moment.";
+      return "Snappy has been removed from this computer.";
     case "failed":
-      return step.message ?? "Some of Snappy is still here. What's left is listed below.";
+      return step.message ?? step.lines.at(-1) ?? "Some of Snappy is still on this computer.";
   }
 }

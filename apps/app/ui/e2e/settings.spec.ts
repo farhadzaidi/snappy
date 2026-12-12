@@ -725,7 +725,7 @@ test("a group's recorders are one width, as wide as its longest shortcut needs",
 const uninstallDialog = (page: Page) => page.getByRole("alertdialog");
 
 test("uninstalling asks first, with the settings kept unless the box is ticked", async ({ page }) => {
-  const button = page.getByRole("button", { name: "Uninstall Snappy…" });
+  const button = page.getByRole("button", { name: "Uninstall Snappy" });
   await expect(button).toHaveClass(/button-destructive/);
   await button.click();
   const dialog = uninstallDialog(page);
@@ -746,27 +746,30 @@ test("uninstalling asks first, with the settings kept unless the box is ticked",
   expect(await page.evaluate(() => window.snappyUninstaller.runs)).toEqual([]);
 });
 
-test("uninstalling shows what it does as it goes, then that Snappy is uninstalled", async ({ page }) => {
+test("uninstalling shows a spinner, then that Snappy is uninstalled, and OK closes the app", async ({
+  page,
+}) => {
   await page.evaluate(() => window.snappyUninstaller.hold());
-  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  await page.getByRole("button", { name: "Uninstall Snappy" }).click();
   const dialog = uninstallDialog(page);
   await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
-  await expect(dialog.getByRole("heading")).toHaveText("Uninstalling Snappy…");
-  const log = dialog.getByRole("list", { name: "What the uninstall did" }).getByRole("listitem");
-  await expect(log).toHaveText(["Snappy is in /Applications/Snappy.app."]);
+  await expect(dialog.getByRole("heading")).toHaveText("Uninstalling Snappy");
+  await expect(dialog.getByRole("status", { name: "Uninstalling" })).toBeVisible();
   await expect(dialog.getByRole("button")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
 
   await page.evaluate(() => window.snappyUninstaller.release());
   await expect(dialog.getByRole("heading")).toHaveText("Snappy is uninstalled");
-  await expect(log.last()).toHaveText("Snappy is uninstalled.");
-  await expect(dialog.getByText("Snappy closes in a moment.")).toBeVisible();
+  await expect(dialog.getByText("Snappy has been removed from this computer.")).toBeVisible();
+  expect(await page.evaluate(() => window.snappyUninstaller.quitCount)).toBe(0);
+  await dialog.getByRole("button", { name: "OK" }).click();
+  expect(await page.evaluate(() => window.snappyUninstaller.quitCount)).toBe(1);
   expect(await page.evaluate(() => window.snappyUninstaller.runs)).toEqual([false]);
 });
 
 test("ticking the box deletes the settings too", async ({ page }) => {
-  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  await page.getByRole("button", { name: "Uninstall Snappy" }).click();
   const dialog = uninstallDialog(page);
   await dialog.getByRole("checkbox", { name: "Also delete my settings" }).check();
   await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
@@ -780,13 +783,13 @@ test("an uninstall that fails says what's left and keeps the app open", async ({
     uninstaller.lines = ["Snappy didn't quit. Quit it from its menu, then run this again."];
     uninstaller.outcome = { succeeded: false, daemonConnected: true };
   });
-  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  await page.getByRole("button", { name: "Uninstall Snappy" }).click();
   const dialog = uninstallDialog(page);
   await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
-  await expect(dialog.getByRole("heading")).toHaveText("Snappy isn't fully uninstalled");
-  await expect(dialog.getByRole("listitem")).toHaveText([
-    "Snappy didn't quit. Quit it from its menu, then run this again.",
-  ]);
+  await expect(dialog.getByRole("heading")).toHaveText("Couldn't uninstall Snappy");
+  await expect(
+    dialog.getByText("Snappy didn't quit. Quit it from its menu, then run this again."),
+  ).toBeVisible();
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Global settings" })).toBeVisible();
@@ -802,7 +805,7 @@ test("closing after a failure that quit Snappy closes the app", async ({ page })
     ];
     uninstaller.outcome = { succeeded: false, daemonConnected: false };
   });
-  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  await page.getByRole("button", { name: "Uninstall Snappy" }).click();
   const dialog = uninstallDialog(page);
   await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
   await dialog.getByRole("button", { name: "Close" }).click();
@@ -814,7 +817,7 @@ test("an uninstall that can't start says why", async ({ page }) => {
   await page.evaluate((refusal) => {
     window.snappyUninstaller.refusal = refusal;
   }, refusal);
-  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  await page.getByRole("button", { name: "Uninstall Snappy" }).click();
   const dialog = uninstallDialog(page);
   await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
   await expect(dialog.getByText(refusal)).toBeVisible();
@@ -826,6 +829,6 @@ test("the uninstall button is the last thing in Settings, on every platform", as
     await openApp(page, platform);
     await showPage(page, "Settings");
     const groups = page.locator(".settings-column > section");
-    await expect(groups.last().getByRole("button", { name: "Uninstall Snappy…" })).toBeVisible();
+    await expect(groups.last().getByRole("button", { name: "Uninstall Snappy" })).toBeVisible();
   }
 });

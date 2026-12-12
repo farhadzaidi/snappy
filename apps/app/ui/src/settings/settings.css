@@ -53,17 +53,24 @@
   width: 480px;
 }
 
-.uninstall-log {
-  max-height: 200px;
-  margin: 4px 0 0;
-  padding: 10px 12px;
-  overflow-y: auto;
-  list-style: none;
-  border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--muted);
-  font: 12px var(--font-mono);
-  overflow-wrap: anywhere;
-  user-select: text;
+.uninstall-spinner {
+  width: 28px;
+  height: 28px;
+  margin: 8px auto 4px;
+  border-radius: 50%;
+  border: 3px solid var(--line-strong);
+  border-top-color: var(--mint);
+  animation: uninstall-spin 0.8s linear infinite;
+}
+
+@keyframes uninstall-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .uninstall-spinner {
+    animation-duration: 2.4s;
+  }
 }

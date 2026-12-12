@@ -23,7 +23,7 @@ export interface SettingsFiles {
   write(path: string, contents: string): Promise<void>;
 }
 
-/** How an uninstall from the window ended. After one that succeeded, the shell closes the app. */
+/** How an uninstall from the window ended. After one that succeeded on Windows, the shell closes the app. */
 export interface UninstallOutcome {
   succeeded: boolean;
   /** Whether the daemon is still there, as when the uninstall stopped before quitting it. */
@@ -37,7 +37,7 @@ export interface Uninstaller {
    * uninstall says. Rejects with a message for the user when it can't start.
    */
   run(deleteSettings: boolean, onLine: (line: string) => void): Promise<UninstallOutcome>;
-  /** Close the app, as after an uninstall that stopped part way left it with no daemon. */
+  /** Close the app: after a complete uninstall, or one that stopped part way and left no daemon. */
   quit(): void;
 }
 

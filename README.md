@@ -233,7 +233,7 @@ Windows, in PowerShell:
 irm https://github.com/farhadzaidi/snappy/releases/latest/download/uninstall.ps1 | iex
 ```
 
-Or click **Uninstall Snappy…** at the bottom of Settings.
+Or click **Uninstall Snappy** at the bottom of Settings.
 
 This removes Snappy and undoes everything it changed, keeping your settings. To delete those too, add `--delete-settings`:
 

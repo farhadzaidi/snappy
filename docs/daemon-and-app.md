@@ -7,7 +7,7 @@ This page is for anyone changing how Snappy starts, stops, or talks to its windo
 The daemon, `snappy`, understands one subcommand, these flags, and two environment variables. Their names are defined in `crates/platform/src/launch.rs`, and `apps/snappy/src/arguments.rs` reads them.
 
 - `--background` starts it quietly, as the login item does. Started any other way, as when someone opens Snappy from a launcher, it also opens Snappy's window.
-- `snappy uninstall` removes Snappy: everything it added, its files, and the program. After it, `--delete-settings` deletes the settings file too, and `--yes` goes ahead without asking. Settings' **Uninstall Snappy…** button runs it too. [Uninstalling](#uninstalling) explains it.
+- `snappy uninstall` removes Snappy: everything it added, its files, and the program. After it, `--delete-settings` deletes the settings file too, and `--yes` goes ahead without asking. Settings' **Uninstall Snappy** button runs it too. [Uninstalling](#uninstalling) explains it.
 - `SNAPPY_HOME=<folder>` keeps every file Snappy writes in that folder instead of the usual places. The tests use it to run the daemon against scratch settings.
 - `SNAPPY_DEBUG=1` turns the debug log on, whatever the settings say.
 
@@ -157,7 +157,7 @@ It says what it did, one line at a time, and exits with status 1 if anything is 
 
 ### From Snappy's window
 
-Settings ends with **Uninstall Snappy…**. It asks first, "Uninstall Snappy?", with **Also delete my settings** unticked, then the app's shell runs the daemon's program, the one inside the macOS app or beside the app's own, as `snappy uninstall --yes`, adding `--delete-settings` when the box is ticked. So it's the same uninstall as in a terminal, step for step. It has no terminal, so a removal that needs an administrator shows the system's password dialog (step 1), and on Windows the setup program's or Windows Installer's own uninstall takes over once it exits, as above.
+Settings ends with **Uninstall Snappy**. It asks first, "Uninstall Snappy?", with **Also delete my settings** unticked, then the app's shell runs the daemon's program, the one inside the macOS app or beside the app's own, as `snappy uninstall --yes`, adding `--delete-settings` when the box is ticked. So it's the same uninstall as in a terminal, step for step. While it runs the dialog shows a spinner, then "Snappy is uninstalled" with an OK button that closes the app, or what went wrong. On Windows the app closes as soon as it succeeds, so the installer's uninstaller can delete it. It has no terminal, so a removal that needs an administrator shows the system's password dialog (step 1), and on Windows the setup program's or Windows Installer's own uninstall takes over once it exits, as above.
 
 The window shows each line the uninstall says as it goes. The uninstall quits the daemon, which closes the app's pipes; the app stays open anyway until the uninstall ends. Then:
 

@@ -7,7 +7,7 @@ import { Observable } from "../state/observable";
 export type UninstallStep =
   | { step: "asking" }
   | { step: "running"; lines: string[] }
-  /** Everything is gone, and the shell closes the app in a moment. */
+  /** Everything is gone. OK closes the app; on Windows the shell has already closed it. */
   | { step: "uninstalled"; lines: string[] }
   /**
    * Something is left, or the uninstall couldn't start, which `message` then says. Closing
@@ -53,6 +53,13 @@ export class Uninstalling {
       );
     } catch (refusal) {
       this.step.set({ step: "failed", lines: [...lines], message: String(refusal), daemonConnected: true });
+    }
+  }
+
+  /** OK after a complete uninstall: close the app. */
+  finish(): void {
+    if (this.step.get()?.step === "uninstalled") {
+      this.uninstaller.quit();
     }
   }
 

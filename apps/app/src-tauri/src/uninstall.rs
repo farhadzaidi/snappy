@@ -1,6 +1,7 @@
 //! Removing Snappy from its window. The app runs the daemon's own `snappy uninstall`, told to
-//! go ahead since the window already asked, relays each line it says to the UI, and closes once
-//! it has finished. The uninstall quits the daemon, which closes the app's pipes, so the app
+//! go ahead since the window already asked, and relays each line it says to the UI. After a
+//! complete uninstall the window shows the result until its OK closes the app; on Windows the app
+//! closes at once instead. The uninstall quits the daemon, which closes the app's pipes, so the app
 //! stays open until the uninstall ends rather than quitting with the daemon.
 
 use std::ffi::OsString;
@@ -19,14 +20,6 @@ use thiserror::Error;
 
 /// The event that carries each line the uninstall says to the web UI.
 pub const UNINSTALL_EVENT: &str = "snappy://uninstall";
-
-/// How long the result stays on screen after a complete uninstall before the app closes. On
-/// Windows the installer's uninstaller starts the moment `snappy uninstall` exits, and it can't
-/// delete a program that's still running, so the app closes at once.
-#[cfg(windows)]
-const CLOSE_AFTER: Duration = Duration::ZERO;
-#[cfg(not(windows))]
-const CLOSE_AFTER: Duration = Duration::from_secs(2);
 
 /// How long the uninstall's last lines get to arrive once it has exited.
 const LAST_LINES_WAIT: Duration = Duration::from_millis(500);
@@ -70,8 +63,10 @@ impl Uninstall {
         self.running.load(Ordering::Acquire)
     }
 
-    /// Run `snappy uninstall` to its end, sending the UI each line it says. After a complete
-    /// uninstall the app closes by itself; otherwise it stays open to show what went wrong.
+    /// Run `snappy uninstall` to its end, sending the UI each line it says. The app stays open
+    /// to show how it ended, except after a complete uninstall on Windows: the installer's
+    /// uninstaller starts the moment `snappy uninstall` exits and can't delete a program that's
+    /// still running, so the app closes at once.
     pub fn run(&self, app: &AppHandle, delete_settings: bool) -> Result<Outcome, UninstallError> {
         if self.running.swap(true, Ordering::AcqRel) {
             return Err(UninstallError::AlreadyRunning);
@@ -83,11 +78,11 @@ impl Uninstall {
             daemon_connected,
         });
         if outcome.is_ok_and(|outcome| outcome.succeeded) {
-            let app = app.clone();
-            thread::spawn(move || {
-                thread::sleep(CLOSE_AFTER);
-                app.exit(0);
-            });
+            #[cfg(windows)]
+            {
+                let app = app.clone();
+                thread::spawn(move || app.exit(0));
+            }
         } else {
             self.running.store(false, Ordering::Release);
         }
