@@ -98,8 +98,13 @@
       <Dialog Id="SnappyExitDlg" Width="370" Height="270" Title="!(loc.ExitDialog_Title)">
         <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes"
                  Text="!(loc.WixUIFinish)">
+          <Publish Event="DoAction" Value="OpenSnappy" Condition="OPENSNAPPY = 1 AND NOT Installed" />
           <Publish Event="EndDialog" Value="Return" />
         </Control>
+        <!-- Beside the buttons rather than on the picture, where a check box can't be
+             transparent. Not after removing Snappy. -->
+        <Control Id="OpenSnappyBox" Type="CheckBox" X="15" Y="245" Width="150" Height="14" Hidden="yes"
+                 Property="OPENSNAPPY" CheckBoxValue="1" Text="Open Snappy" ShowCondition="NOT Installed" />
         <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes"
                  Text="!(loc.WixUICancel)" />
         <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no"
@@ -131,6 +136,13 @@
       </InstallUISequence>
     </UI>
     <UIRef Id="WixUI_Common" />
+
+    <!-- The finish page's Open Snappy box, ticked to start with, as the setup program's is.
+         Finish opens snappy.exe as the user, as the Start menu shortcut does. -->
+    <Property Id="OPENSNAPPY" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#SnappyExe]" />
+    <CustomAction Id="OpenSnappy" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixShellExec"
+                  Impersonate="yes" Return="ignore" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="LocalProgramsFolder" Name="Programs">

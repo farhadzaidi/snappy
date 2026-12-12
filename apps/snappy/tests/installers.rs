@@ -1,6 +1,7 @@
 //! What the Windows installers run when they remove Snappy. Settings > Apps runs `snappy
 //! uninstall` for the setup program, with the daemon's own subcommand and flags; the
-//! uninstallers themselves run none of Snappy's code. Homebrew's cask is checked with the
+//! uninstallers themselves run none of Snappy's code, and the MSI runs Snappy only from its
+//! finish page's Open Snappy box. Homebrew's cask is checked with the
 //! files it trashes, in `src/paths.rs`.
 #![allow(clippy::unwrap_used)]
 
@@ -32,7 +33,14 @@ fn the_setup_programs_uninstaller_runs_no_program() {
 }
 
 #[test]
-fn the_windows_installer_package_runs_no_program_of_snappys() {
+fn the_windows_installer_package_opens_snappy_only_from_its_finish_page() {
     let package = repository_file("packaging/windows/snappy.wxs");
     assert!(!package.contains("[INSTALLFOLDER]snappy.exe&quot;"));
+    assert!(package.contains(r#"<Property Id="WixShellExecTarget" Value="[#SnappyExe]" />"#));
+    assert_eq!(package.matches(r#"Value="OpenSnappy""#).count(), 1);
+    let finish = package.split(r#"<Control Id="Finish""#).nth(1).unwrap();
+    let finish = &finish[..finish.find("</Control>").unwrap()];
+    assert!(finish.contains(
+        r#"<Publish Event="DoAction" Value="OpenSnappy" Condition="OPENSNAPPY = 1 AND NOT Installed" />"#
+    ));
 }
