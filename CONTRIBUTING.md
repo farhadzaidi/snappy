@@ -126,7 +126,7 @@ Then run the adapter's tests on a real desktop, in its sandbox. Each desktop's c
 
 Open a pull request against `main`. Keep each commit to one logical change, with a message that says what changed and why.
 
-On your first pull request, a bot asks you to accept the [Contributor License Agreement](CLA.md) by leaving a comment. You keep the copyright in your work. The agreement lets Snappy be offered under its [license](LICENSE.md) and in app stores. You only do this once.
+On your first pull request, a bot asks you to accept the [Contributor License Agreement](CLA.md) by leaving a comment. You keep the copyright in your work. The agreement lets Snappy be offered under its [license](LICENSE.md) and under other terms. You only do this once.
 
 CI runs on every pull request:
 
