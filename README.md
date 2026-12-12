@@ -237,6 +237,8 @@ or `-DeleteSettings` on Windows:
 & ([scriptblock]::Create((irm https://github.com/farhadzaidi/snappy/releases/latest/download/uninstall.ps1))) -DeleteSettings
 ```
 
+Uninstalling Snappy from Settings → Apps on Windows, or with `brew uninstall --cask snappy`, does the same, keeping your settings; `brew uninstall --zap` deletes those too. Removing the `.deb` or `.rpm` with your package manager removes only the program, so use the script instead.
+
 You can also run `snappy uninstall [--delete-settings]` yourself, from inside Snappy's install: `/Applications/Snappy.app/Contents/MacOS/snappy` on macOS, `snappy` on Linux. Your settings are in `~/Library/Application Support/Snappy/` on macOS, `%APPDATA%\Snappy\` on Windows, and `~/.config/snappy/` on Linux.
 
 ## Contributing

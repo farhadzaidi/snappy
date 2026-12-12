@@ -30,7 +30,7 @@ It names the app icon, `io.github.farhadzaidi.Snappy`, rather than a file path, 
 
 ### Uninstalling
 
-`snappy uninstall` removes the autostart entry, the icon, and Snappy's XKB option from `~/.config/xkb`, keeping the user's own rules (`uninstall.rs`). It also runs the GNOME and KDE adapters' parts, whichever desktop it runs on, since Snappy may have run on both ([GNOME](gnome.md#uninstalling), [KDE](kde.md#uninstalling)). Then it removes the program: the `.deb` or `.rpm` through the package manager, with sudo, or a copy of the tarball's files from the folder it runs from (`installation.rs`). The packages and the tarball install no files in the user's home, so removing them leaves nothing of Snappy's there.
+`snappy uninstall` removes the autostart entry, the icon, and Snappy's XKB option from `~/.config/xkb`, keeping the user's own rules (`uninstall.rs`). It also runs the GNOME and KDE adapters' parts, whichever desktop it runs on, since Snappy may have run on both ([GNOME](gnome.md#uninstalling), [KDE](kde.md#uninstalling)). Then it removes the program: the `.deb` or `.rpm` through the package manager, with sudo, or a copy of the tarball's files from the folder it runs from (`installation.rs`). The packages and the tarball install no files in the user's home. Removing a package with the package manager doesn't run `snappy uninstall`, so Snappy's changes and files stay ([When an installer removes Snappy](../daemon-and-app.md#when-an-installer-removes-snappy)).
 
 ### Recognizing windows after a restart
 

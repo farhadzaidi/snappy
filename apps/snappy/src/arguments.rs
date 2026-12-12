@@ -23,7 +23,7 @@ pub enum Request {
 pub struct UninstallOptions {
     /// Delete the settings file too, which otherwise stays for installing Snappy again.
     pub delete_settings: bool,
-    /// Leave the program where it is.
+    /// Leave the program where it is, for an installer that removes it itself.
     pub keep_program: bool,
     /// Go ahead without asking.
     pub yes: bool,

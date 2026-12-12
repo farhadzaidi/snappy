@@ -9,7 +9,9 @@ pub const BACKGROUND: &str = "--background";
 pub const UNINSTALL: &str = "uninstall";
 /// After `UNINSTALL`, delete the settings file too.
 pub const DELETE_SETTINGS: &str = "--delete-settings";
-/// After `UNINSTALL`, leave the program where it is: only Snappy's changes and files go.
+/// After `UNINSTALL`, leave the program where it is: only Snappy's changes and files go. The
+/// installers pass it when they run `snappy uninstall` before removing the program themselves;
+/// without it, `snappy uninstall` would hand the program back to them.
 pub const KEEP_PROGRAM: &str = "--keep-program";
 /// After `UNINSTALL`, go ahead without asking first.
 pub const YES: &str = "--yes";
