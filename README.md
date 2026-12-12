@@ -66,6 +66,8 @@ Snappy arranges your windows into zones. Pick a layout for each display, then dr
 
 Other Wayland desktops aren't supported yet.
 
+---
+
 ### macOS
 
 **With [Homebrew](https://brew.sh)**
@@ -79,10 +81,14 @@ brew install --cask farhadzaidi/tap/snappy
 1. Get `Snappy-<version>-macos-universal.dmg` or `Snappy-<version>-macos-universal.pkg` from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest).
 2. Open it. From the `.dmg`, drag Snappy to Applications; the `.pkg` installs it there itself.
 
+---
+
 ### Windows
 
 1. Get `Snappy-<version>-windows-x64.msi` or `Snappy-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest). On an Arm PC, get the `arm64` one.
 2. Run it. It isn't signed yet, so SmartScreen may warn you: choose **More info**, then **Run anyway**.
+
+---
 
 ### Linux
 
@@ -107,6 +113,8 @@ sudo dnf install ./snappy-app-<version>-1.x86_64.rpm
 2. Unpack `snappy-app-<version>-linux-x86_64.tar.gz`, and copy its `usr/` folder into `~/.local/`.
 
 **Then** start Snappy from your apps, or run `snappy`.
+
+---
 
 ## Getting started
 
