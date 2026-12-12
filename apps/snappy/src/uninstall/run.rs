@@ -1,5 +1,6 @@
 //! The steps of `snappy uninstall`, in order, each said as it happens.
 
+use std::io::Write;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -17,33 +18,41 @@ use crate::arguments::UninstallOptions;
 use crate::paths;
 use crate::runtime::Mode;
 
+/// Says a line of what's happening. Whoever reads it may stop listening, as Snappy's window
+/// does when Homebrew quits it, and that never stops the uninstall.
+macro_rules! say {
+    ($($line:tt)*) => {{
+        let _ = writeln!(std::io::stdout(), $($line)*);
+    }};
+}
+
 /// Removes everything Snappy added and its files, keeping the settings file unless told to
 /// delete it, then the program. Asks first, unless told not to.
 /// Fails while Snappy still runs, and when anything is left.
 pub fn run(options: UninstallOptions) -> ExitCode {
     if system::runs_as_root() {
-        println!("{AS_ROOT}");
+        say!("{AS_ROOT}");
         return ExitCode::FAILURE;
     }
     let Some(paths) = paths::snappy_paths() else {
-        println!("{NO_HOME}");
+        say!("{NO_HOME}");
         return ExitCode::FAILURE;
     };
     let program = system::find_installation();
     match &program {
-        Some(program) => println!("{}", program.origin()),
-        None => println!("{NOT_FOUND}"),
+        Some(program) => say!("{}", program.origin()),
+        None => say!("{NOT_FOUND}"),
     }
     if !options.yes {
         let needs_admin = program.as_ref().is_some_and(|program| program.needs_admin());
         match prompt::ask(&question(options, needs_admin)) {
             Answer::Yes => {}
             Answer::No => {
-                println!("{NOTHING_CHANGED}");
+                say!("{NOTHING_CHANGED}");
                 return ExitCode::FAILURE;
             }
             Answer::NoTerminal => {
-                println!("{NO_TERMINAL}");
+                say!("{NO_TERMINAL}");
                 return ExitCode::FAILURE;
             }
         }
@@ -63,34 +72,34 @@ pub fn run(options: UninstallOptions) -> ExitCode {
         complete &= report(program.remove());
     }
     if keep.is_some() && paths.settings.exists() {
-        println!("{}", kept_settings(&paths.settings));
+        say!("{}", kept_settings(&paths.settings));
     }
 
     if !complete {
-        println!("{NOT_DONE}");
+        say!("{NOT_DONE}");
         return ExitCode::FAILURE;
     }
-    println!("{}", if removed_program { UNINSTALLED } else { CLEANED_UP });
+    say!("{}", if removed_program { UNINSTALLED } else { CLEANED_UP });
     ExitCode::SUCCESS
 }
 
 /// Quits the running daemon, or settles what an earlier run left. False while it still runs.
 fn quit(paths: &Paths) -> bool {
     match system::request_quit(paths) {
-        QuitRequest::Quit => println!("{QUIT}"),
+        QuitRequest::Quit => say!("{QUIT}"),
         QuitRequest::NotRunning => {
-            println!("{NOT_RUNNING}");
+            say!("{NOT_RUNNING}");
             if left_behind(paths) {
                 settle(paths);
             }
         }
         QuitRequest::StillRunning => {
-            println!("{STILL_RUNNING}");
+            say!("{STILL_RUNNING}");
             return false;
         }
     }
     if windows_left_hidden(paths) {
-        println!("{STILL_HIDDEN}");
+        say!("{STILL_HIDDEN}");
     }
     true
 }
@@ -103,7 +112,7 @@ fn remove_files(paths: &Paths, keep: Option<&Path>) -> bool {
             // Only what's in a folder that leads to the settings goes, even when they're gone.
             Ok(true) if keep.is_some_and(|keep| keep.starts_with(&target)) => {
                 let kept = keep.is_some_and(Path::exists);
-                println!(
+                say!(
                     "{}",
                     if kept {
                         deleted_besides_settings(&target)
@@ -112,10 +121,10 @@ fn remove_files(paths: &Paths, keep: Option<&Path>) -> bool {
                     }
                 );
             }
-            Ok(true) => println!("{}", deleted(&target)),
+            Ok(true) => say!("{}", deleted(&target)),
             Ok(false) => {}
             Err(error) => {
-                println!("{}", not_deleted(&target, &error));
+                say!("{}", not_deleted(&target, &error));
                 complete = false;
             }
         }
@@ -126,10 +135,10 @@ fn remove_files(paths: &Paths, keep: Option<&Path>) -> bool {
 /// Says how removing one thing went. False when it's still there.
 fn report(removal: Removal) -> bool {
     match removal {
-        Removal::Removed(message) => println!("{message}"),
+        Removal::Removed(message) => say!("{message}"),
         Removal::Nothing => {}
         Removal::Failed(message) => {
-            println!("{message}");
+            say!("{message}");
             return false;
         }
     }
@@ -145,9 +154,9 @@ fn left_behind(paths: &Paths) -> bool {
 
 /// Starts Snappy once to pick up what an earlier run left, and quits.
 fn settle(paths: &Paths) {
-    println!("{SETTLING}");
+    say!("{SETTLING}");
     if let Err(error) = crate::platform::run(paths.clone(), Mode::Settle) {
         eprintln!("snappy: {error}");
-        println!("{NOT_SETTLED}");
+        say!("{NOT_SETTLED}");
     }
 }
