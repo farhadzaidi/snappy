@@ -56,11 +56,11 @@ Snappy arranges your windows into zones. Pick a layout for each display, then dr
 
 ## Install
 
-| System | |
+| System | Processors |
 |---|---|
 | macOS 14 or later | Apple silicon and Intel |
 | Windows 11 | x64 and Arm64 |
-| Linux | x64 and Arm64<br>X11: GNOME, KDE Plasma, Xfce, Cinnamon, and other EWMH window managers<br>Wayland: GNOME 46 to 49, KDE Plasma 6.8 |
+| Linux | x64 and Arm64 |
 
 ---
 
@@ -89,6 +89,7 @@ brew install --cask farhadzaidi/tap/snappy
 ### Linux
 
 - Snappy needs Ubuntu 22.04 or newer, or glibc 2.35 or later on other distributions.
+- Works on X11 desktops, and on Wayland with GNOME 46–49 or KDE Plasma 6.8.
 - Get the file for your system from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest). On an Arm PC, get the one with `arm64` or `aarch64` in its name.
 
 **Debian or Ubuntu**
@@ -167,17 +168,17 @@ Notes for your system:
 
 ## Shortcuts
 
-Every shortcut is the Snappy key plus one more.
+Every shortcut is the **Snappy key** plus one other key. For example, Snappy + <kbd>→</kbd> moves the focused window one zone to the right.
 
-| | Snappy key |
+| System | Snappy key |
 |---|---|
 | macOS | <kbd>Control</kbd> <kbd>Option</kbd> <kbd>Command</kbd> |
 | Windows | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Win</kbd> |
 | Linux | <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>Super</kbd> |
 
-Or hold <kbd>Caps Lock</kbd>, once you turn that on in Settings.
+You can also use <kbd>Caps Lock</kbd> as the Snappy key: turn on **Also use Caps Lock as the Snappy key** in Settings. A tap still toggles Caps Lock.
 
-| Snappy + | |
+| Snappy + | Action |
 |---|---|
 | <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> | Move the focused window to the neighboring zone |
 | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> | Focus the next window up, left, down, or right |
