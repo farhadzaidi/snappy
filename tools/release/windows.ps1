@@ -8,10 +8,10 @@
 #
 #   pwsh tools\release\windows.ps1 -Arch x64
 #
-# Needs the build tools from CONTRIBUTING.md, plus WiX 5 with its Util extension and NSIS:
+# Needs the build tools from CONTRIBUTING.md, plus WiX 5 with its Util and UI extensions and NSIS:
 #
 #   dotnet tool install --global wix --version 5.0.2
-#   wix extension add --global WixToolset.Util.wixext/5.0.2
+#   wix extension add --global WixToolset.Util.wixext/5.0.2 WixToolset.UI.wixext/5.0.2
 #   winget install NSIS.NSIS
 #
 # -NoBuild packages binaries that are already built.
@@ -85,6 +85,7 @@ Invoke-Checked $wix @(
     'build', 'packaging\windows\snappy.wxs',
     '-arch', $Arch,
     '-ext', 'WixToolset.Util.wixext',
+    '-ext', 'WixToolset.UI.wixext',
     '-d', "Version=$version",
     '-d', "BinDir=$binaries",
     '-d', "Root=$root",

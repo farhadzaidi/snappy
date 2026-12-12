@@ -24,6 +24,22 @@ fn generator_value(name: &str) -> String {
 }
 
 #[test]
+fn the_windows_installers_find_their_pictures() {
+    for (installer, picture) in [
+        ("packaging/windows/snappy.wxs", "msi-banner.bmp"),
+        ("packaging/windows/snappy.wxs", "msi-dialog.bmp"),
+        ("packaging/windows/snappy.nsi", "setup-welcome.bmp"),
+        ("packaging/windows/snappy.nsi", "setup-header.bmp"),
+    ] {
+        assert!(repository_file(installer).contains(&format!("\\packaging\\windows\\{picture}\"")));
+        assert!(
+            repository_path(&format!("packaging/windows/{picture}")).is_file(),
+            "{picture}"
+        );
+    }
+}
+
+#[test]
 fn the_installer_package_finds_its_pictures_and_text() {
     let distribution = repository_file("packaging/macos/installer/Distribution.xml");
     let files: Vec<&str> = distribution

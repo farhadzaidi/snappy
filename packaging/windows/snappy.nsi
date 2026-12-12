@@ -44,10 +44,20 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 
 !define MUI_ICON "${ROOT}\assets\icon\snappy.ico"
 !define MUI_UNICON "${ROOT}\assets\icon\snappy.ico"
+; The pictures packaging/branding/generate.py draws.
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${ROOT}\packaging\windows\setup-welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_RIGHT
+!define MUI_HEADERIMAGE_BITMAP "${ROOT}\packaging\windows\setup-header.bmp"
+!define MUI_WELCOMEPAGE_TITLE "Install Snappy"
+!define MUI_WELCOMEPAGE_TEXT "Snappy installs for your account only. Click Install to start."
+!define MUI_FINISHPAGE_TITLE "Snappy is installed"
+!define MUI_FINISHPAGE_TEXT "Open it from the Start menu."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\snappy.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Open Snappy"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
+!insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM

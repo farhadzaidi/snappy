@@ -74,7 +74,7 @@ On Linux, for the machine's own architecture. It needs `dpkg-deb` and `rpmbuild`
 tools/release/linux.sh
 ```
 
-On Windows, for `x64` or `arm64`. It needs WiX 5 and NSIS, and the script's header says how to install them:
+On Windows, for `x64` or `arm64`. It needs WiX 5 with its Util and UI extensions, and NSIS, and the script's header says how to install them:
 
 ```powershell
 pwsh tools\release\windows.ps1 -Arch x64
@@ -160,6 +160,8 @@ Every installer asks nothing but to go ahead, with no license or read-me pages, 
 
 - **The disk image** opens a fixed 640 by 360 point window with no toolbar or sidebar, the app and the Applications link as large icons, and an arrow drawn between them. It's on the light page's background, since Finder writes the names under the icons in black on a picture, in dark mode too. dmgbuild writes the layout into the image, without driving Finder.
 - **The installer package** shows the icon under its list of steps, in a light and a dark version, a one-line welcome, and a one-line summary. Its pictures and text are in `packaging/macos/installer/resources/`.
+- **The MSI** opens on a welcome page with an **Install** button, then shows its progress and a finish page. WiX's smallest set of pages, `WixUI_Minimal`, opens on a license agreement to accept, so `snappy.wxs` uses that set with welcome and finish pages of its own instead. Running the package again while Snappy is installed offers WiX's own pages to remove it. Its banner and the side picture of its first and last pages are `msi-banner.bmp` and `msi-dialog.bmp`.
+- **The setup program** opens on a welcome page, installs, and ends on a page that offers to open Snappy. Its side and header pictures are `setup-welcome.bmp` and `setup-header.bmp`.
 
 `packaging/branding/generate.py` draws every one of these pictures from `assets/icon/snappy.svg`, at the exact sizes each installer takes, with a 2x version for Retina screens on macOS. After changing it or the icon, run it on a Mac and commit what it writes, so builds need none of its tools. It needs Python 3 and `rsvg-convert` (`brew install librsvg`):
 

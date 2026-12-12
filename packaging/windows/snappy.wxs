@@ -2,7 +2,7 @@
 <!--
   Snappy's Windows Installer package, built by tools/release/windows.ps1 with WiX 5:
 
-    wix build -arch <x64|arm64> -ext WixToolset.Util.wixext
+    wix build -arch <x64|arm64> -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext
       -d Version=<version> -d BinDir=<folder with snappy.exe and snappy-app.exe> -d Root=<repository>
       -d StopForRestart=<stop-for-restart.ps1, encoded> -d StartAfterRestart=<start-after-restart.ps1, encoded>
 
@@ -40,6 +40,96 @@
     <Property Id="ARPHELPLINK" Value="https://github.com/farhadzaidi/snappy/issues" />
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPNOREPAIR" Value="1" />
+
+    <!-- The pages: a welcome page that installs, the progress page, and a finish page, with
+         the pictures packaging/branding/generate.py draws. WixUI_Minimal, the smallest of
+         WiX's sets, opens on a license agreement to accept, so this is that set with welcome
+         and finish pages of its own, which say what the other installers say. -->
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.Root)\packaging\windows\msi-banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.Root)\packaging\windows\msi-dialog.bmp" />
+    <UI Id="SnappyUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <!-- Laid out as WiX's own welcome and finish pages. Install does what the license
+           page's button does. -->
+      <Dialog Id="SnappyWelcomeDlg" Width="370" Height="270" Title="!(loc.WelcomeDlg_Title)">
+        <Control Id="Install" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.VerifyReadyDlgInstall)">
+          <Publish Event="SpawnWaitDialog" Value="WaitForCostingDlg"
+                   Condition="!(wix.WixUICostingPopupOptOut) OR CostingComplete = 1" />
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
+          <Publish Event="SpawnDialog" Value="OutOfRbDiskDlg"
+                   Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND (PROMPTROLLBACKCOST=&quot;P&quot; OR NOT PROMPTROLLBACKCOST)" />
+          <Publish Event="EndDialog" Value="Return"
+                   Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="EnableRollback" Value="False"
+                   Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg"
+                   Condition="(OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 1) OR (OutOfDiskSpace = 1 AND PROMPTROLLBACKCOST=&quot;F&quot;)" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes"
+                 Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no"
+                 Text="WixUI_Bmp_Dialog" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Bigger}Install Snappy" />
+        <Control Id="Description" Type="Text" X="135" Y="56" Width="220" Height="60" Transparent="yes"
+                 NoPrefix="yes" Text="Snappy installs for your account only. Click Install to start." />
+      </Dialog>
+
+      <Dialog Id="SnappyExitDlg" Width="370" Height="270" Title="!(loc.ExitDialog_Title)">
+        <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes"
+                 Text="!(loc.WixUIFinish)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes"
+                 Text="!(loc.WixUICancel)" />
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no"
+                 Text="WixUI_Bmp_Dialog" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes"
+                 Hidden="yes" Text="{\WixUI_Font_Bigger}Snappy is installed"
+                 ShowCondition="WixUI_InstallMode &lt;&gt; &quot;Remove&quot;" />
+        <Control Id="Description" Type="Text" X="135" Y="56" Width="220" Height="60" Transparent="yes"
+                 NoPrefix="yes" Hidden="yes" Text="Open it from the Start menu."
+                 ShowCondition="WixUI_InstallMode &lt;&gt; &quot;Remove&quot;" />
+        <!-- Running the package again offers to remove Snappy, and ends here too. -->
+        <Control Id="RemovedTitle" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes"
+                 NoPrefix="yes" Hidden="yes" Text="{\WixUI_Font_Bigger}Snappy is uninstalled"
+                 ShowCondition="WixUI_InstallMode = &quot;Remove&quot;" />
+      </Dialog>
+
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+
+      <InstallUISequence>
+        <Show Dialog="SnappyWelcomeDlg" Before="ProgressDlg" Condition="NOT Installed" />
+        <Show Dialog="SnappyExitDlg" OnExit="success" />
+      </InstallUISequence>
+    </UI>
+    <UIRef Id="WixUI_Common" />
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="LocalProgramsFolder" Name="Programs">
