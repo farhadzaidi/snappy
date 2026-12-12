@@ -3,6 +3,8 @@
 #   dist/release/Snappy-<version>-macos-universal.dmg   the app beside a link to /Applications
 #   dist/release/Snappy-<version>-macos-universal.pkg   an installer that puts it in /Applications
 #
+# Needs dmgbuild 1.6.7 or newer (pip install dmgbuild), which lays out the disk image's window.
+#
 # Signing the app and the disk image, from the first that applies:
 #   - MACOS_CERTIFICATE_P12 (base64) and MACOS_CERTIFICATE_PASSWORD: a Developer ID
 #     Application certificate, imported into a keychain of its own for this run. With
@@ -34,6 +36,7 @@ pkg="$release_out/Snappy-$version-macos-universal.pkg"
 # The installer's receipt names it; snappy uninstall forgets the receipt by it.
 package_id=io.github.farhadzaidi.Snappy.pkg
 installer="$release_root/packaging/macos/installer"
+dmg_layout="$release_root/packaging/macos/dmg"
 work="$(mktemp -d)"
 keychain=""
 keychain_password=""
@@ -109,6 +112,16 @@ notarize() {
     fi
 }
 
+command -v dmgbuild >/dev/null || die "dmgbuild isn't installed. Install it with: pip install dmgbuild"
+# Finder on current macOS ignores the background that dmgbuild before 1.6.7 writes. Those
+# versions have no --version either.
+dmgbuild_version="$(dmgbuild --version 2>/dev/null | awk '{ print $2 }')" || true
+awk -v version="$dmgbuild_version" 'BEGIN {
+    split(version, part, ".")
+    exit !(part[1] > 1 || (part[1] == 1 && (part[2] > 6 || (part[2] == 6 && part[3] >= 7))))
+}' || die "dmgbuild ${dmgbuild_version:-before 1.6.7} is too old." \
+    "Install 1.6.7 or newer, which needs Python 3.11."
+
 if [[ -n "${MACOS_CERTIFICATE_P12:-}${MACOS_INSTALLER_CERTIFICATE_P12:-}" && -z "${MACOS_CERTIFICATE_PASSWORD:-}" ]]; then
     die "a certificate is set without MACOS_CERTIFICATE_PASSWORD"
 fi
@@ -168,18 +181,17 @@ if ((notarizing)); then
     xcrun stapler validate "$app"
 fi
 
-# The disk image: the app and a link to /Applications to drag it onto.
-staging="$work/dmg"
-mkdir -p "$staging" "$release_out"
-ditto "$app" "$staging/Snappy.app"
-ln -s /Applications "$staging/Applications"
+# The disk image: the app and a link to /Applications to drag it onto, in a window laid out by
+# packaging/macos/dmg/settings.py.
+mkdir -p "$release_out"
 rm -f "$dmg"
 # hdiutil now and then fails with "Resource busy" on build machines; a retry gets past it.
 for attempt in 1 2 3; do
-    if hdiutil create -volname Snappy -srcfolder "$staging" -fs HFS+ -format UDZO -ov "$dmg"; then
+    if dmgbuild -s "$dmg_layout/settings.py" -D app="$app" -D background="$dmg_layout/background.tiff" \
+        -D icon="$release_root/assets/icon/snappy.icns" Snappy "$dmg"; then
         break
     fi
-    ((attempt < 3)) || die "hdiutil couldn't create the disk image"
+    ((attempt < 3)) || die "dmgbuild couldn't create the disk image"
     sleep 5
 done
 
@@ -213,8 +225,8 @@ if [[ "$pkg_signing" != unsigned ]]; then
     fi
 fi
 rm -f "$pkg"
-productbuild --distribution "$work/Distribution.xml" --package-path "$components" \
-    ${product_signing[@]+"${product_signing[@]}"} "$pkg"
+productbuild --distribution "$work/Distribution.xml" --resources "$installer/resources" \
+    --package-path "$components" ${product_signing[@]+"${product_signing[@]}"} "$pkg"
 
 pkg_notarizing=0
 if ((notarizing)) && [[ "$pkg_signing" != unsigned ]]; then

@@ -80,9 +80,10 @@ On Windows, for `x64` or `arm64`. It needs WiX 5 and NSIS, and the script's head
 pwsh tools\release\windows.ps1 -Arch x64
 ```
 
-On macOS. It signs and notarizes the disk image and the installer package when [the signing secrets](#signing-the-macos-build) are in its environment, or signs with your own identity named in `SNAPPY_SIGN_IDENTITY`:
+On macOS. It needs [dmgbuild](https://github.com/dmgbuild/dmgbuild) 1.6.7 or newer on `PATH`, which lays out the disk image's window and needs Python 3.11 or newer; older versions write a background that current macOS doesn't show, so the script refuses them. It signs and notarizes the disk image and the installer package when [the signing secrets](#signing-the-macos-build) are in its environment, or signs with your own identity named in `SNAPPY_SIGN_IDENTITY`:
 
 ```sh
+pip install dmgbuild                      # once, into a Python 3.11 or newer
 tools/release/macos.sh
 ```
 
@@ -132,7 +133,7 @@ The workflow runs on the tag wherever it points. Keep `main`'s version ahead of 
 
 | File | What it is |
 |---|---|
-| `Snappy-{v}-macos-universal.dmg` | `Snappy.app`, built by `tools/macos/bundle.sh --universal`, with a link to Applications to drag it onto |
+| `Snappy-{v}-macos-universal.dmg` | `Snappy.app`, built by `tools/macos/bundle.sh --universal`, with a link to Applications to drag it onto, in a window laid out by `packaging/macos/dmg/settings.py` |
 | `Snappy-{v}-macos-universal.pkg` | The same `Snappy.app`, in an installer package that puts it in `/Applications`, from `packaging/macos/installer/` |
 | `Snappy-{v}-windows-x64.msi`, `Snappy-{v}-windows-arm64.msi` | Windows Installer packages, from `packaging/windows/snappy.wxs` (WiX 5) |
 | `Snappy-{v}-windows-x64-setup.exe`, `Snappy-{v}-windows-arm64-setup.exe` | Setup programs, from `packaging/windows/snappy.nsi` (NSIS 3) |
@@ -152,6 +153,19 @@ The workflow runs on the tag wherever it points. Keep `main`'s version ahead of 
 **Uninstalling.** The setup program's entry in Settings → Apps runs Snappy's own `snappy.exe uninstall`, and its quiet uninstall `snappy.exe uninstall --yes`, so uninstalling it from Settings → Apps does what [`snappy uninstall`](../daemon-and-app.md#uninstalling) does: it quits Snappy, bringing back every hidden workspace window, turns off Open at login, deletes Snappy's state and logs in `%LOCALAPPDATA%\Snappy`, keeping the settings in `%APPDATA%\Snappy`, and then runs the setup program's `uninstall.exe /S`. Started from Settings → Apps, it opens a console window to ask in, which stays until Enter is pressed. `uninstall.exe` itself only quits a running Snappy and deletes the program, the shortcut, and the entry. The MSI's uninstall is Windows Installer's own, running none of Snappy's code: it closes Snappy with the session-end messages, so hidden windows come back, deletes the `Run` value with `reg.exe` when it starts this copy, since no component of the package owns that value, and deletes the program, leaving Snappy's state, logs, and settings. It turns off Windows Installer's Restart Manager (`MSIRESTARTMANAGERCONTROL`), which would otherwise ask about closing Snappy too and could close it its own way. `snappy uninstall`, which `uninstall.ps1` runs, is the complete uninstall for either package: it does its own steps, then hands the program to the package's uninstaller; `--delete-settings` deletes the settings too. Use one kind of package or the other, not both.
 
 **Not signed.** There's no budget for a Windows code signing certificate. So SmartScreen warns the first time Snappy runs: **More info**, then **Run anyway**. The build summary says so too.
+
+### How the installers look
+
+Every installer asks nothing but to go ahead, with no license or read-me pages, in the download page's colors, with Snappy's icon:
+
+- **The disk image** opens a fixed 640 by 360 point window with no toolbar or sidebar, the app and the Applications link as large icons, and an arrow drawn between them. It's on the light page's background, since Finder writes the names under the icons in black on a picture, in dark mode too. dmgbuild writes the layout into the image, without driving Finder.
+- **The installer package** shows the icon under its list of steps, in a light and a dark version, a one-line welcome, and a one-line summary. Its pictures and text are in `packaging/macos/installer/resources/`.
+
+`packaging/branding/generate.py` draws every one of these pictures from `assets/icon/snappy.svg`, at the exact sizes each installer takes, with a 2x version for Retina screens on macOS. After changing it or the icon, run it on a Mac and commit what it writes, so builds need none of its tools. It needs Python 3 and `rsvg-convert` (`brew install librsvg`):
+
+```sh
+python3 packaging/branding/generate.py
+```
 
 ### Linux
 

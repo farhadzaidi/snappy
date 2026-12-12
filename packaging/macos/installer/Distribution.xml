@@ -6,9 +6,15 @@
 
     rootVolumeOnly, though deprecated, is what keeps Installer from offering "Change Install
     Location…": with a <domains> element it always offers the button, even for one domain.
+
+    Its pictures and text are in resources/; packaging/branding/generate.py draws the pictures.
 -->
 <installer-gui-script minSpecVersion="2">
     <title>Snappy</title>
+    <background file="background.tiff" alignment="bottomleft" scaling="none"/>
+    <background-darkAqua file="background-dark.tiff" alignment="bottomleft" scaling="none"/>
+    <welcome file="welcome.txt" mime-type="text/plain"/>
+    <conclusion file="conclusion.txt" mime-type="text/plain"/>
     <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
     <volume-check>
         <allowed-os-versions>
