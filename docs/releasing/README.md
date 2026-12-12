@@ -4,6 +4,8 @@ This page is for the maintainer cutting a release. It covers how a version of Sn
 
 GitHub releases are the only place Snappy is published. After the release, [Package managers](package-managers.md) covers the Homebrew cask, which installs from it.
 
+The download page at [farhadzaidi.github.io/snappy](https://farhadzaidi.github.io/snappy/) is `site/`, which the **Pages** workflow publishes on each push to `main` that changes it. The page finds the latest release's files itself, so a release needs nothing there.
+
 ## The short version
 
 ```sh
