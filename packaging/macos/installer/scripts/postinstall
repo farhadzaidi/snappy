@@ -1,18 +1,31 @@
 #!/bin/bash
-# Runs as root after the installer has put Snappy.app in place. Starts Snappy again, without
-# opening its window, for each user whose Snappy preinstall stopped. Starting it any other
-# time is left to the user, or to Snappy's own Open at login.
+# Runs as root after the installer has put Snappy.app in place. After an upgrade, starts Snappy
+# again, without opening its window, for each user whose Snappy preinstall stopped. After a
+# fresh install from Installer's window, opens Snappy for the user at the screen, so its
+# Accessibility prompt comes up right away. The installer command (COMMAND_LINE_INSTALL) opens
+# nothing: install.sh opens Snappy itself unless told not to. Starting it any other time is
+# left to the user, or to Snappy's own Open at login.
 #
 # Arguments from the installer: $2 is the folder the app went in.
 set -u
 
 app="$2/Snappy.app"
 restart_list="${INSTALLER_TEMP:-}/snappy-restart"
+fresh_mark="${INSTALLER_TEMP:-}/snappy-fresh"
 
-[[ -n "${INSTALLER_TEMP:-}" && -f "$restart_list" ]] || exit 0
-sort -u "$restart_list" | while IFS= read -r uid; do
-    # In the user's own login session, as that user.
-    launchctl asuser "$uid" sudo -u "#$uid" open -g "$app" --args --background || true
-done
-rm -f "$restart_list"
+[[ -n "${INSTALLER_TEMP:-}" ]] || exit 0
+if [[ -f "$restart_list" ]]; then
+    sort -u "$restart_list" | while IFS= read -r uid; do
+        # In the user's own login session, as that user.
+        launchctl asuser "$uid" sudo -u "#$uid" open -g "$app" --args --background || true
+    done
+    rm -f "$restart_list"
+elif [[ -f "$fresh_mark" ]]; then
+    rm -f "$fresh_mark"
+    # The owner of the console is the user at the screen; root while no one is logged in.
+    uid="$(stat -f %u /dev/console 2>/dev/null)"
+    if [[ "${COMMAND_LINE_INSTALL:-}" != 1 && -n "$uid" && "$uid" != 0 ]]; then
+        launchctl asuser "$uid" sudo -u "#$uid" open "$app" || true
+    fi
+fi
 exit 0
