@@ -57,7 +57,7 @@ That writes `target/packages/homebrew/Casks/snappy.rb`.
 
 Homebrew installs Mac apps as **casks**. Snappy's cask lives in a tap, a repository of your own that Homebrew reads, so it needs no one's approval. Each release, the workflow writes the new version and the disk image's checksum into `Casks/snappy.rb` there and pushes it. The cask installs from the disk image, not the installer package: Homebrew copies the app itself, and needs no administrator's password or installer receipt to do it.
 
-The cask leaves cleaning up to Snappy: `brew uninstall` runs Snappy's own `snappy uninstall --keep-program --yes` from the app before removing it, which quits Snappy, undoes its changes, and deletes its files except the settings, and `--zap` then deletes the settings folder too. Homebrew runs a cask's uninstall steps on upgrades and reinstalls as well, so the cask's script runs Snappy's uninstall only when Homebrew's command is `uninstall`, read from the command line of the `brew` process that started it; for upgrades the cask's `quit` stops Snappy and Homebrew opens it again afterwards. [Uninstalling](../daemon-and-app.md#when-an-installer-removes-snappy) has more.
+The cask also says what to clean up: uninstalling quits Snappy, as upgrading and reinstalling do too, and Homebrew opens it again after an upgrade. `--zap` trashes its settings, state, logs, and what macOS and the app's web view keep for it. It leaves Snappy's Accessibility entry either way. [When an installer removes Snappy](../daemon-and-app.md#when-an-installer-removes-snappy) has more.
 
 ### Setup
 
@@ -75,7 +75,7 @@ The cask leaves cleaning up to Snappy: `brew uninstall` runs Snappy's own `snapp
 brew install --cask farhadzaidi/tap/snappy
 ```
 
-`brew upgrade` picks up new versions. `brew uninstall --cask snappy` removes Snappy, its changes, and its files, keeping the settings; `--zap` deletes those too. `snappy uninstall`, which the uninstall script runs, asks once, deletes the settings when given `--delete-settings`, and runs `brew uninstall --cask snappy`, leaving the rest of the cleanup to the cask's script.
+`brew upgrade` picks up new versions. `brew uninstall --cask snappy` quits Snappy and removes the app, leaving its files; `--zap` trashes those too. `snappy uninstall`, which the uninstall script runs, is the complete uninstall: it does Snappy's own cleanup first, such as turning off Open at login and taking Snappy off the Accessibility list, then runs `brew uninstall --cask snappy` itself.
 
 Homebrew doesn't get around Gatekeeper. If the disk image isn't signed and notarized, macOS blocks Snappy the first time it opens, whichever way it was installed.
 

@@ -118,8 +118,12 @@ Section "Snappy"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "${HOMEPAGE}"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\snappy.exe"
     WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
-    WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\uninstall.exe" /S'
+    ; Settings > Apps runs Snappy's own uninstall, which quits Snappy, so hidden windows come
+    ; back, removes what it added and its files, keeping the settings, and then runs
+    ; uninstall.exe /S once it has exited. Run from Settings > Apps, it opens a console window
+    ; to ask in; the quiet one doesn't ask.
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\snappy.exe" uninstall'
+    WriteRegStr HKCU "${UNINSTALL_KEY}" "QuietUninstallString" '"$INSTDIR\snappy.exe" uninstall --yes'
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoModify" 1
     WriteRegDWORD HKCU "${UNINSTALL_KEY}" "NoRepair" 1
 
@@ -129,15 +133,11 @@ Section "Snappy"
     ${EndIf}
 SectionEnd
 
-; Snappy's own uninstall quits Snappy, so hidden windows come back, and removes what it
-; added and its files, keeping the settings. This uninstaller then removes the program.
-; --keep-program matters: without it snappy uninstall would hand the program back to this
-; uninstaller.
+; Removes the program and its Settings > Apps entry, and nothing of Snappy's: snappy uninstall
+; runs this once it has done that. Run on its own, it quits a Snappy still running first, so
+; hidden windows come back and its files can go.
 Section "Uninstall"
-    ${If} ${FileExists} "$INSTDIR\snappy.exe"
-        DetailPrint "Removing Snappy's changes and files..."
-        ExecWait '"$INSTDIR\snappy.exe" uninstall --keep-program --yes'
-    ${EndIf}
+    !insertmacro QuitSnappy
 
     Delete "$SMPROGRAMS\Snappy.lnk"
     Delete /REBOOTOK "$INSTDIR\snappy.exe"

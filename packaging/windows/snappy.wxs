@@ -82,38 +82,41 @@
     <CustomAction Id="StartAfterRestart" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
                   Execute="immediate" Return="ignore" />
 
-    <!-- Otherwise, when installing or upgrading, quit a Snappy that didn't stop for a restart
-         before its files are replaced. A session-end message makes Snappy quit as it does
-         from its menu, bringing every hidden workspace window back on screen, and answer only
-         once it has. Ending the process is the last resort, for a Snappy that hasn't quit
-         after the timeout. Uninstalling leaves quitting to Snappy's own uninstall, below. -->
+    <!-- Otherwise quit a running Snappy before its files are replaced or removed: on
+         uninstalling, and for a Snappy that didn't stop for a restart. A session-end
+         message makes Snappy quit as it does from its menu, bringing every hidden workspace
+         window back on screen, and answer only once it has. Ending the process is the last
+         resort, for a Snappy that hasn't quit after the timeout. -->
     <util:CloseApplication Id="QuitSnappy" Target="snappy.exe" CloseMessage="yes" EndSessionMessage="yes"
-                           RebootPrompt="no" TerminateProcess="1" Timeout="30"
-                           Condition="NOT REMOVE~=&quot;ALL&quot; OR UPGRADINGPRODUCTCODE" />
+                           RebootPrompt="no" TerminateProcess="1" Timeout="30" />
     <util:CloseApplication Id="CloseSnappyWindow" Target="snappy-app.exe" CloseMessage="yes"
-                           RebootPrompt="no" TerminateProcess="1" Timeout="30"
-                           Condition="NOT REMOVE~=&quot;ALL&quot; OR UPGRADINGPRODUCTCODE" />
+                           RebootPrompt="no" TerminateProcess="1" Timeout="30" />
 
-    <!-- Uninstalling, but not the old package's removal in an upgrade, runs Snappy's own
-         uninstall before the files go: it quits Snappy, so hidden windows come back, and
-         removes what it added and its files, keeping the settings. Windows Installer then
-         removes the program. Keeping the program matters: without that flag snappy uninstall
-         would hand the program back to Windows Installer. -->
-    <!-- Windows Installer's own Restart Manager would otherwise ask to close Snappy, or close it
-         itself, before that runs: a second question in Settings > Apps, and a quit that isn't
-         Snappy's. -->
+    <!-- Snappy closes itself above, the way its menu's Quit does. Windows Installer's own
+         Restart Manager would otherwise ask about it too, a second question, and could close
+         it its own way and offer to start it again, which an upgrade leaves to the restart
+         scripts. -->
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
-    <SetProperty Id="UninstallSnappy" Sequence="execute" Before="UninstallSnappy"
-                 Value="&quot;[INSTALLFOLDER]snappy.exe&quot; uninstall --keep-program --yes" />
-    <CustomAction Id="UninstallSnappy" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
+
+    <!-- Snappy's "Open at login" is the value Snappy under the user's Run key, which Snappy
+         writes and Windows Installer doesn't own, so no component can remove it only on
+         uninstalling. Uninstalling, but not the old package's removal in an upgrade, deletes
+         it with reg.exe when it starts this copy. -->
+    <Property Id="LOGINITEM">
+      <RegistrySearch Id="FindLoginItem" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                      Name="Snappy" Type="raw" />
+    </Property>
+    <SetProperty Id="RemoveLoginItem" Sequence="execute" Before="RemoveLoginItem"
+                 Value="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Snappy /f" />
+    <CustomAction Id="RemoveLoginItem" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
                   Execute="deferred" Impersonate="yes" Return="ignore" />
     <InstallExecuteSequence>
       <Custom Action="SetStopForRestart" After="AppSearch" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="StopForRestart" After="SetStopForRestart" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="SetStartAfterRestart" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="StartAfterRestart" After="SetStartAfterRestart" Condition="NOT REMOVE~=&quot;ALL&quot;" />
-      <Custom Action="UninstallSnappy" After="InstallInitialize"
-              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RemoveLoginItem" After="InstallInitialize"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND LOGINITEM ~&gt;&lt; INSTALLFOLDER" />
     </InstallExecuteSequence>
   </Package>
 </Wix>

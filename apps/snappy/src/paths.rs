@@ -7,9 +7,14 @@ use snappy_engine::{Paths, file_names};
 use snappy_platform::launch;
 
 pub fn snappy_paths() -> Option<Paths> {
-    if let Some(folder) = one_folder(std::env::var_os(launch::HOME_ENV)) {
-        return Some(Paths::in_folder(&folder));
+    match one_folder(std::env::var_os(launch::HOME_ENV)) {
+        Some(folder) => Some(Paths::in_folder(&folder)),
+        None => usual_paths(),
     }
+}
+
+/// Where Snappy keeps its files when `SNAPPY_HOME` isn't set.
+fn usual_paths() -> Option<Paths> {
     let project = directories::ProjectDirs::from("", "", "Snappy")?;
     let home = directories::BaseDirs::new()?.home_dir().to_path_buf();
 
@@ -46,7 +51,7 @@ pub const APP_ID: &str = "io.github.farhadzaidi.Snappy.App";
 const DAEMON_ID: &str = "io.github.farhadzaidi.Snappy";
 
 /// What macOS and the app's web view keep for Snappy in `~/Library`, besides Snappy's own
-/// folders.
+/// folders. Homebrew's cask trashes the same, and those folders, with `--zap`.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn macos_library_entries() -> Vec<String> {
     vec![
@@ -185,15 +190,30 @@ mod tests {
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
-    fn homebrew_zaps_only_the_settings_folder_uninstalling_keeps() {
+    fn homebrew_only_quits_both_programs_before_removing_snappy() {
         let cask = repository_file("packaging/homebrew/snappy.rb.template");
-        let zap = cask.split("\n  zap ").nth(1).unwrap();
-        // Where snappy_paths puts the settings when SNAPPY_HOME isn't set.
-        let project = directories::ProjectDirs::from("", "", "Snappy").unwrap();
-        let settings_dir = project.config_dir();
+        let uninstall = cask.split("\n  uninstall ").nth(1).unwrap();
+        assert!(uninstall.starts_with(&format!(
+            "quit: [\n    \"{DAEMON_ID}\",\n    \"{APP_ID}\",\n  ]\n"
+        )));
+        assert!(!cask.contains("script"));
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn homebrew_zaps_what_uninstalling_deletes_with_the_settings() {
+        let cask = repository_file("packaging/homebrew/snappy.rb.template");
+        let zap = cask.split("\n  zap trash: [\n").nth(1).unwrap();
         let home = directories::BaseDirs::new().unwrap().home_dir().to_path_buf();
-        let zapped = settings_dir.strip_prefix(&home).unwrap();
-        assert_eq!(zap, format!("trash: \"~/{}\"\nend\n", zapped.display()));
+        let mut zapped: Vec<PathBuf> = zap
+            .lines()
+            .map_while(|line| line.trim().strip_prefix("\"~/")?.strip_suffix("\","))
+            .map(|entry| home.join(entry))
+            .collect();
+        zapped.sort_unstable();
+        let mut deleted = own_folders(&usual_paths().unwrap());
+        deleted.extend(app_data());
+        deleted.sort_unstable();
+        assert_eq!(zapped, deleted);
     }
 }

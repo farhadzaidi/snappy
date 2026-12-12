@@ -18,7 +18,7 @@ use crate::paths;
 use crate::runtime::Mode;
 
 /// Removes everything Snappy added and its files, keeping the settings file unless told to
-/// delete it, then the program, unless told to keep it. Asks first, unless told not to.
+/// delete it, then the program. Asks first, unless told not to.
 /// Fails while Snappy still runs, and when anything is left.
 pub fn run(options: UninstallOptions) -> ExitCode {
     if system::runs_as_root() {
@@ -29,16 +29,11 @@ pub fn run(options: UninstallOptions) -> ExitCode {
         println!("{NO_HOME}");
         return ExitCode::FAILURE;
     };
-    let program = if options.keep_program {
-        None
-    } else {
-        let program = system::find_installation();
-        match &program {
-            Some(program) => println!("{}", program.origin()),
-            None => println!("{NOT_FOUND}"),
-        }
-        program
-    };
+    let program = system::find_installation();
+    match &program {
+        Some(program) => println!("{}", program.origin()),
+        None => println!("{NOT_FOUND}"),
+    }
     if !options.yes {
         let needs_admin = program.as_ref().is_some_and(|program| program.needs_admin());
         match prompt::ask(&question(options, needs_admin)) {
@@ -54,37 +49,20 @@ pub fn run(options: UninstallOptions) -> ExitCode {
         }
     }
 
+    if !quit(&paths) {
+        return ExitCode::FAILURE;
+    }
+    let mut complete = true;
+    for removal in system::remove_additions() {
+        complete &= report(removal);
+    }
     let keep = (!options.delete_settings).then_some(paths.settings.as_path());
+    complete &= remove_files(&paths, keep);
     let removed_program = program.is_some();
-    let handed_over = program
-        .as_ref()
-        .is_some_and(|program| program.removal_cleans_up());
-    let complete = match program {
-        // The program's removal runs this cleanup itself, keeping the settings, and says so.
-        // Settings to delete go first, so it doesn't say it kept them; the files after find
-        // anything that run couldn't delete.
-        Some(program) if handed_over => {
-            if keep.is_none() {
-                let _ = folders::remove(&paths.settings, None);
-            }
-            report(program.remove()) & remove_files(&paths, keep)
-        }
-        program => {
-            if !quit(&paths) {
-                return ExitCode::FAILURE;
-            }
-            let mut complete = true;
-            for removal in system::remove_additions() {
-                complete &= report(removal);
-            }
-            complete &= remove_files(&paths, keep);
-            if let Some(program) = program {
-                complete &= report(program.remove());
-            }
-            complete
-        }
-    };
-    if keep.is_some() && !handed_over && paths.settings.exists() {
+    if let Some(program) = program {
+        complete &= report(program.remove());
+    }
+    if keep.is_some() && paths.settings.exists() {
         println!("{}", kept_settings(&paths.settings));
     }
 

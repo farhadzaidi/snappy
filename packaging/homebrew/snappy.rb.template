@@ -16,29 +16,22 @@ cask "snappy" do
 
   app "Snappy.app"
 
-  # Snappy's own uninstall quits Snappy, so hidden windows come back, and removes what it
-  # added and its files, keeping the settings; Homebrew then removes the app. Homebrew runs
-  # uninstall steps on upgrades and reinstalls too, where Snappy has to stay set up, so this
-  # runs it only under `brew uninstall`, and `quit` stops Snappy for those, opening it again
-  # after. --keep-program keeps it from handing the app back to Homebrew.
-  uninstall early_script: {
-              executable:   "/bin/sh",
-              args:         [
-                "-c",
-                <<~SH,
-                  case "$(/bin/ps -ww -o args= -p "$PPID")" in
-                    *"/brew.rb uninstall "*) [ ! -x "$0" ] || exec "$0" uninstall --keep-program --yes ;;
-                  esac
-                SH
-                "#{appdir}/Snappy.app/Contents/MacOS/snappy",
-              ],
-              must_succeed: false,
-            },
-            quit:         [
-              "io.github.farhadzaidi.Snappy",
-              "io.github.farhadzaidi.Snappy.App",
-            ]
+  # Quitting brings windows Snappy hid back on screen. Homebrew quits Snappy for upgrades and
+  # reinstalls too, and opens it again after an upgrade.
+  uninstall quit: [
+    "io.github.farhadzaidi.Snappy",
+    "io.github.farhadzaidi.Snappy.App",
+  ]
 
-  # Everything else is gone by now; this deletes the settings Snappy's uninstall kept.
-  zap trash: "~/Library/Application Support/Snappy"
+  zap trash: [
+    "~/Library/Application Support/Snappy",
+    "~/Library/Caches/io.github.farhadzaidi.Snappy",
+    "~/Library/Caches/io.github.farhadzaidi.Snappy.App",
+    "~/Library/HTTPStorages/io.github.farhadzaidi.Snappy.App",
+    "~/Library/Logs/Snappy",
+    "~/Library/Preferences/io.github.farhadzaidi.Snappy.App.plist",
+    "~/Library/Preferences/io.github.farhadzaidi.Snappy.plist",
+    "~/Library/Saved Application State/io.github.farhadzaidi.Snappy.App.savedState",
+    "~/Library/WebKit/io.github.farhadzaidi.Snappy.App",
+  ]
 end

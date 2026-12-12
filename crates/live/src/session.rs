@@ -17,6 +17,8 @@ pub const DAEMON_OUTPUT: &str = "daemon.log";
 /// How long the daemon gets to register shortcuts and observers after it appears.
 const SETTLE_AFTER_LAUNCH: u64 = 1500;
 const LAUNCH_TIMEOUT: Duration = Duration::from_secs(10);
+/// Added to the program's name for the copy kept while uninstalling.
+const PROGRAM_COPY_SUFFIX: &str = ".before-uninstall";
 
 pub struct Daemon {
     app: PathBuf,
@@ -167,20 +169,19 @@ impl Daemon {
     }
 
     /// Runs `snappy uninstall` against this daemon's files, settings included, and waits for
-    /// it. The program stays, for the scenarios after. Returns what it said; errs with that
-    /// when it fails.
+    /// it. Returns what it said; errs with that when it fails. Uninstalling removes a program
+    /// it can tell how it was installed, as it does the macOS app wherever it is, so the
+    /// program is put back from a copy afterwards, for the scenarios after.
     pub fn uninstall(&self) -> Result<String, String> {
+        let copy = self.copy_program()?;
         let output = Command::new(self.executable())
-            .args([
-                launch::UNINSTALL,
-                launch::DELETE_SETTINGS,
-                launch::KEEP_PROGRAM,
-                launch::YES,
-            ])
+            .args([launch::UNINSTALL, launch::DELETE_SETTINGS, launch::YES])
             .env(launch::HOME_ENV, &self.home)
             .output()
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| error.to_string());
         self.reap();
+        self.put_program_back(&copy)?;
+        let output = output?;
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&output.stdout),
@@ -191,6 +192,40 @@ impl Daemon {
         } else {
             Err(format!("snappy uninstall exited with {}: {said}", output.status))
         }
+    }
+
+    /// Copies the program beside itself, where `put_program_back` finds it. `ditto` keeps the
+    /// app's signature, which Accessibility is granted to.
+    fn copy_program(&self) -> Result<PathBuf, String> {
+        let mut name = self.app.file_name().unwrap_or_default().to_os_string();
+        name.push(PROGRAM_COPY_SUFFIX);
+        let copy = self.app.with_file_name(name);
+        let copied = if cfg!(target_os = "macos") {
+            Command::new("ditto")
+                .arg(&self.app)
+                .arg(&copy)
+                .status()
+                .map_err(|error| error.to_string())?
+                .success()
+        } else {
+            std::fs::copy(&self.app, &copy).is_ok()
+        };
+        copied
+            .then_some(copy)
+            .ok_or_else(|| format!("couldn't copy {} before uninstalling", self.app.display()))
+    }
+
+    /// Puts the program back when uninstalling removed it; otherwise lets go of the copy.
+    fn put_program_back(&self, copy: &Path) -> Result<(), String> {
+        if self.app.exists() {
+            return if copy.is_dir() {
+                std::fs::remove_dir_all(copy)
+            } else {
+                std::fs::remove_file(copy)
+            }
+            .map_err(|error| error.to_string());
+        }
+        std::fs::rename(copy, &self.app).map_err(|error| error.to_string())
     }
 
     /// The daemon's own program: inside the bundle on macOS.

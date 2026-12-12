@@ -1,4 +1,4 @@
-//! Uninstalling: `snappy uninstall`, leaving the program for the scenarios after, brings
+//! Uninstalling: `snappy uninstall`, with the program put back for the scenarios after, brings
 //! back the windows Snappy hid, whether Snappy was running or ended without quitting, and
 //! deletes Snappy's files. Each scenario puts the settings back and starts Snappy again after.
 //!

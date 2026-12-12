@@ -1,8 +1,8 @@
 //! The daemon's command line: what it's asked to do. Anything it doesn't know is refused, so
 //! a mistyped or newer option never starts Snappy instead.
 //!
-//! `snappy [--background]` runs the daemon. `snappy uninstall [--delete-settings]
-//! [--keep-program] [--yes]` removes Snappy.
+//! `snappy [--background]` runs the daemon. `snappy uninstall [--delete-settings] [--yes]`
+//! removes Snappy.
 
 use std::ffi::OsString;
 
@@ -23,8 +23,6 @@ pub enum Request {
 pub struct UninstallOptions {
     /// Delete the settings file too, which otherwise stays for installing Snappy again.
     pub delete_settings: bool,
-    /// Leave the program where it is, for an installer that removes it itself.
-    pub keep_program: bool,
     /// Go ahead without asking.
     pub yes: bool,
 }
@@ -36,9 +34,7 @@ pub enum ArgumentError {
         "{0} isn't one of Snappy's options. Run snappy on its own, snappy --background, or snappy uninstall."
     )]
     Unknown(String),
-    #[error(
-        "{0} isn't an option of snappy uninstall. It takes --delete-settings, --keep-program, and --yes."
-    )]
+    #[error("{0} isn't an option of snappy uninstall. It takes --delete-settings and --yes.")]
     UnknownUninstallOption(String),
 }
 
@@ -71,7 +67,6 @@ fn uninstall(arguments: impl Iterator<Item = Result<String, String>>) -> Result<
         let text = argument.map_err(ArgumentError::UnknownUninstallOption)?;
         match text.as_str() {
             launch::DELETE_SETTINGS => options.delete_settings = true,
-            launch::KEEP_PROGRAM => options.keep_program = true,
             launch::YES => options.yes = true,
             _ => return Err(ArgumentError::UnknownUninstallOption(text)),
         }
@@ -103,15 +98,7 @@ mod tests {
             parsed(&["uninstall", "--yes", "--delete-settings"]),
             Ok(Request::Uninstall(UninstallOptions {
                 delete_settings: true,
-                keep_program: false,
                 yes: true,
-            }))
-        );
-        assert_eq!(
-            parsed(&["uninstall", "--keep-program"]),
-            Ok(Request::Uninstall(UninstallOptions {
-                keep_program: true,
-                ..UninstallOptions::default()
             }))
         );
     }
@@ -127,6 +114,10 @@ mod tests {
             Err(ArgumentError::UnknownUninstallOption(
                 "--keep-settings".to_owned()
             ))
+        );
+        assert_eq!(
+            parsed(&["uninstall", "--keep-program"]),
+            Err(ArgumentError::UnknownUninstallOption("--keep-program".to_owned()))
         );
         assert_eq!(
             parsed(&["uninstall", "uninstall"]),

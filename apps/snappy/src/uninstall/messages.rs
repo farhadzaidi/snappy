@@ -24,11 +24,10 @@ pub const CLOSE_WINDOW: &str = "Press Enter to close this window.";
 
 /// The one question asked before anything changes.
 pub fn question(options: UninstallOptions, needs_admin: bool) -> String {
-    let question = match (options.keep_program, options.delete_settings) {
-        (false, false) => "Uninstall Snappy, keeping your settings?",
-        (false, true) => "Uninstall Snappy and delete your settings?",
-        (true, false) => "Remove Snappy's changes and files, keeping your settings and the program?",
-        (true, true) => "Remove Snappy's changes, files, and settings, keeping the program?",
+    let question = if options.delete_settings {
+        "Uninstall Snappy and delete your settings?"
+    } else {
+        "Uninstall Snappy, keeping your settings?"
     };
     if needs_admin {
         format!("Removing the program needs your password, for sudo. {question}")
@@ -65,7 +64,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_question_says_what_happens_to_the_settings_and_the_program() {
+    fn the_question_says_what_happens_to_the_settings() {
         let options = UninstallOptions::default();
         assert_eq!(
             question(options, false),
@@ -79,11 +78,6 @@ mod tests {
             question(deleting, false),
             "Uninstall Snappy and delete your settings?"
         );
-        let keeping = UninstallOptions {
-            keep_program: true,
-            ..options
-        };
-        assert!(question(keeping, false).contains("keeping your settings and the program"));
     }
 
     #[test]
