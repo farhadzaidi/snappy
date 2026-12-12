@@ -6,6 +6,7 @@ import { core } from "../../core/snappyCore";
 import type { Bridge, Transport } from "../bridge";
 import type { AppState, Command, ToApp } from "../protocol";
 import type { FakeFiles } from "./fakeFiles";
+import type { FakeUninstaller } from "./fakeUninstaller";
 import type { FakeWindow } from "./fakeWindow";
 import { FAKE_DISPLAYS, initialState } from "./fixtures";
 import { applyCommand, withDerivedState } from "./reducer";
@@ -119,10 +120,16 @@ export class FakeDaemon implements Transport {
   }
 }
 
-export function fakeBridge(daemon: FakeDaemon, files: FakeFiles, shellWindow: FakeWindow): Bridge {
+export function fakeBridge(
+  daemon: FakeDaemon,
+  files: FakeFiles,
+  shellWindow: FakeWindow,
+  uninstaller: FakeUninstaller,
+): Bridge {
   return {
     transport: daemon,
     files,
+    uninstaller,
     windowDisplayFrame: () => Promise.resolve(FAKE_DISPLAYS[0]?.frame ?? null),
     showWindow: () => shellWindow.show(),
   };

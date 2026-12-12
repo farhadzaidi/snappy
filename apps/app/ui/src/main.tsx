@@ -40,12 +40,19 @@ async function fakeDaemonBridge(): Promise<Bridge> {
   const { FakeDaemon, fakeBridge } = await import("./bridge/fake/fakeDaemon");
   const { FakeFiles } = await import("./bridge/fake/fakeFiles");
   const { FakeWindow } = await import("./bridge/fake/fakeWindow");
+  const { FakeUninstaller } = await import("./bridge/fake/fakeUninstaller");
   const platform = (new URLSearchParams(window.location.search).get("platform") ?? "macos") as PlatformName;
   const daemon = new FakeDaemon(platform);
   const files = new FakeFiles();
   const shellWindow = new FakeWindow();
-  Object.assign(window, { snappyFake: daemon, snappyFiles: files, snappyWindow: shellWindow });
-  return fakeBridge(daemon, files, shellWindow);
+  const uninstaller = new FakeUninstaller();
+  Object.assign(window, {
+    snappyFake: daemon,
+    snappyFiles: files,
+    snappyWindow: shellWindow,
+    snappyUninstaller: uninstaller,
+  });
+  return fakeBridge(daemon, files, shellWindow, uninstaller);
 }
 
 async function start(): Promise<void> {

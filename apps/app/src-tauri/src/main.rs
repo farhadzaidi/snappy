@@ -5,6 +5,7 @@
 
 mod daemon;
 mod settings_file;
+mod uninstall;
 mod visibility;
 mod window;
 
@@ -15,6 +16,7 @@ use tauri::{AppHandle, State};
 
 use crate::daemon::{Inbox, Outbox};
 use crate::settings_file::SettingsFileError;
+use crate::uninstall::{Outcome, Uninstall, UninstallError};
 use crate::visibility::Visibility;
 
 /// The web UI is listening; deliver the messages that arrived before it was.
@@ -52,6 +54,23 @@ async fn write_settings_file(path: PathBuf, contents: String) -> Result<(), Sett
     settings_file::write(&path, &contents)
 }
 
+/// Remove Snappy as `snappy uninstall` does, relaying what it says on the uninstall event.
+/// Async, so the window keeps drawing while it runs.
+#[tauri::command]
+async fn uninstall(
+    app: AppHandle,
+    uninstall: State<'_, Uninstall>,
+    delete_settings: bool,
+) -> Result<Outcome, UninstallError> {
+    uninstall.run(&app, delete_settings)
+}
+
+/// Close the app, as after an uninstall that stopped part way left it with no daemon.
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
 fn main() {
     let (outbox, link) = daemon::open();
 
@@ -59,6 +78,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(Inbox::default())
         .manage(Visibility::default())
+        .manage(Uninstall::default())
         .manage(outbox.clone());
     // Only macOS needs a menu: there it is the system menu bar, and its Edit items give text
     // fields the standard shortcuts. Elsewhere it would sit inside the window, and the web
@@ -74,7 +94,9 @@ fn main() {
             send_command,
             window_display_frame,
             read_settings_file,
-            write_settings_file
+            write_settings_file,
+            uninstall,
+            quit
         ])
         .setup(move |app| {
             if let Some(link) = link {
@@ -135,9 +157,28 @@ mod tests {
             "window_display_frame",
             "read_settings_file",
             "write_settings_file",
+            "uninstall",
+            "quit",
         ];
-        for name in std::iter::once(crate::daemon::MESSAGE_EVENT).chain(commands) {
+        let events = [crate::daemon::MESSAGE_EVENT, crate::uninstall::UNINSTALL_EVENT];
+        for name in events.into_iter().chain(commands) {
             assert!(bridge.contains(&format!("\"{name}\"")), "{name}");
+        }
+    }
+
+    /// The UI asks for the same arguments by the same names.
+    #[test]
+    fn the_ui_names_the_uninstalls_arguments_and_outcome_alike() {
+        let bridge = include_str!("../../ui/src/bridge/tauriBridge.ts");
+        assert!(bridge.contains("deleteSettings"));
+        let outcome = serde_json::to_value(crate::uninstall::Outcome {
+            succeeded: true,
+            daemon_connected: false,
+        })
+        .unwrap();
+        let ui = include_str!("../../ui/src/bridge/bridge.ts");
+        for field in outcome.as_object().unwrap().keys() {
+            assert!(ui.contains(&format!("{field}: boolean")), "{field}");
         }
     }
 

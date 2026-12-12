@@ -23,9 +23,28 @@ export interface SettingsFiles {
   write(path: string, contents: string): Promise<void>;
 }
 
+/** How an uninstall from the window ended. After one that succeeded, the shell closes the app. */
+export interface UninstallOutcome {
+  succeeded: boolean;
+  /** Whether the daemon is still there, as when the uninstall stopped before quitting it. */
+  daemonConnected: boolean;
+}
+
+/** Removing Snappy from its window, through the same `snappy uninstall` a terminal runs. */
+export interface Uninstaller {
+  /**
+   * Uninstall, deleting the settings too when asked, and call `onLine` with each line the
+   * uninstall says. Rejects with a message for the user when it can't start.
+   */
+  run(deleteSettings: boolean, onLine: (line: string) => void): Promise<UninstallOutcome>;
+  /** Close the app, as after an uninstall that stopped part way left it with no daemon. */
+  quit(): void;
+}
+
 export interface Bridge {
   transport: Transport;
   files: SettingsFiles;
+  uninstaller: Uninstaller;
   /** The frame of the display the window is on, so the display chooser starts there. */
   windowDisplayFrame(): Promise<Rect | null>;
   /** Show the window, which stays hidden until the UI has drawn, and bring it forward. */

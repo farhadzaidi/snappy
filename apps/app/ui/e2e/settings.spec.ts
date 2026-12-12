@@ -40,6 +40,7 @@ const GROUPS = [
   "Backup & restore",
   "Debug",
   "Reset",
+  "Uninstall",
 ];
 
 test("the groups appear in order, each with one line under the title and more behind its ⓘ", async ({
@@ -719,4 +720,112 @@ test("a group's recorders are one width, as wide as its longest shortcut needs",
   await expectRecordersLinedUp(group(page, "Focus and selection"), 7);
   await expectRecordersLinedUp(group(page, "Workspaces"), 4);
   await expectRecordersLinedUp(group(page, "Window history"), 2);
+});
+
+const uninstallDialog = (page: Page) => page.getByRole("alertdialog");
+
+test("uninstalling asks first, with the settings kept unless the box is ticked", async ({ page }) => {
+  const button = page.getByRole("button", { name: "Uninstall Snappy…" });
+  await expect(button).toHaveClass(/button-destructive/);
+  await button.click();
+  const dialog = uninstallDialog(page);
+  await expect(dialog.getByRole("heading")).toHaveText("Uninstall Snappy?");
+  const deleteSettings = dialog.getByRole("checkbox", { name: "Also delete my settings" });
+  await expect(deleteSettings).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: "Uninstall", exact: true })).toHaveClass(
+    /button-destructive/,
+  );
+
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.snappyUninstaller.runs)).toEqual([]);
+
+  await button.click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.snappyUninstaller.runs)).toEqual([]);
+});
+
+test("uninstalling shows what it does as it goes, then that Snappy is uninstalled", async ({ page }) => {
+  await page.evaluate(() => window.snappyUninstaller.hold());
+  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  const dialog = uninstallDialog(page);
+  await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await expect(dialog.getByRole("heading")).toHaveText("Uninstalling Snappy…");
+  const log = dialog.getByRole("list", { name: "What the uninstall did" }).getByRole("listitem");
+  await expect(log).toHaveText(["Snappy is in /Applications/Snappy.app."]);
+  await expect(dialog.getByRole("button")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+
+  await page.evaluate(() => window.snappyUninstaller.release());
+  await expect(dialog.getByRole("heading")).toHaveText("Snappy is uninstalled");
+  await expect(log.last()).toHaveText("Snappy is uninstalled.");
+  await expect(dialog.getByText("Snappy closes in a moment.")).toBeVisible();
+  expect(await page.evaluate(() => window.snappyUninstaller.runs)).toEqual([false]);
+});
+
+test("ticking the box deletes the settings too", async ({ page }) => {
+  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  const dialog = uninstallDialog(page);
+  await dialog.getByRole("checkbox", { name: "Also delete my settings" }).check();
+  await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await expect(dialog.getByRole("heading")).toHaveText("Snappy is uninstalled");
+  expect(await page.evaluate(() => window.snappyUninstaller.runs)).toEqual([true]);
+});
+
+test("an uninstall that fails says what's left and keeps the app open", async ({ page }) => {
+  await page.evaluate(() => {
+    const uninstaller = window.snappyUninstaller;
+    uninstaller.lines = ["Snappy didn't quit. Quit it from its menu, then run this again."];
+    uninstaller.outcome = { succeeded: false, daemonConnected: true };
+  });
+  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  const dialog = uninstallDialog(page);
+  await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await expect(dialog.getByRole("heading")).toHaveText("Snappy isn't fully uninstalled");
+  await expect(dialog.getByRole("listitem")).toHaveText([
+    "Snappy didn't quit. Quit it from its menu, then run this again.",
+  ]);
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Global settings" })).toBeVisible();
+  expect(await page.evaluate(() => window.snappyUninstaller.quitCount)).toBe(0);
+});
+
+test("closing after a failure that quit Snappy closes the app", async ({ page }) => {
+  await page.evaluate(() => {
+    const uninstaller = window.snappyUninstaller;
+    uninstaller.lines = [
+      "Quit Snappy.",
+      "Couldn't delete /Applications/Snappy.app. Drag it to the Trash to finish.",
+    ];
+    uninstaller.outcome = { succeeded: false, daemonConnected: false };
+  });
+  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  const dialog = uninstallDialog(page);
+  await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  expect(await page.evaluate(() => window.snappyUninstaller.quitCount)).toBe(1);
+});
+
+test("an uninstall that can't start says why", async ({ page }) => {
+  const refusal = "Snappy couldn't start uninstalling. Run snappy uninstall in a terminal instead.";
+  await page.evaluate((refusal) => {
+    window.snappyUninstaller.refusal = refusal;
+  }, refusal);
+  await page.getByRole("button", { name: "Uninstall Snappy…" }).click();
+  const dialog = uninstallDialog(page);
+  await dialog.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await expect(dialog.getByText(refusal)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
+});
+
+test("the uninstall button is the last thing in Settings, on every platform", async ({ page }) => {
+  for (const platform of ["macos", "windows", "linux"]) {
+    await openApp(page, platform);
+    await showPage(page, "Settings");
+    const groups = page.locator(".settings-column > section");
+    await expect(groups.last().getByRole("button", { name: "Uninstall Snappy…" })).toBeVisible();
+  }
 });

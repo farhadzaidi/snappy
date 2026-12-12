@@ -11,6 +11,18 @@ pub const UNINSTALL: &str = "uninstall";
 pub const DELETE_SETTINGS: &str = "--delete-settings";
 /// After `UNINSTALL`, go ahead without asking first.
 pub const YES: &str = "--yes";
+/// The daemon's program, beside the app's outside the macOS app.
+pub const DAEMON_PROGRAM: &str = if cfg!(windows) { "snappy.exe" } else { "snappy" };
+/// The app's program, beside the daemon's outside the macOS app.
+pub const APP_PROGRAM: &str = if cfg!(windows) {
+    "snappy-app.exe"
+} else {
+    "snappy-app"
+};
+/// Inside the macOS app, the app's program from the daemon's folder, `Snappy.app/Contents/MacOS`.
+pub const BUNDLED_APP: &str = "../Helpers/Snappy App.app/Contents/MacOS/snappy-app";
+/// Inside the macOS app, the daemon's program from the app's folder.
+pub const BUNDLED_DAEMON: &str = "../../../../MacOS/snappy";
 /// What older macOS adds to the arguments of an app it launches. It isn't a flag of
 /// Snappy's, and is ignored.
 pub const PROCESS_SERIAL_NUMBER_PREFIX: &str = "-psn_";
@@ -18,3 +30,33 @@ pub const PROCESS_SERIAL_NUMBER_PREFIX: &str = "-psn_";
 pub const HOME_ENV: &str = "SNAPPY_HOME";
 /// Set to 1 to turn the debug log on whatever the settings say.
 pub const DEBUG_ENV: &str = "SNAPPY_DEBUG";
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Component, Path, PathBuf};
+
+    use super::*;
+
+    /// `path` with each `..` taking away the folder before it.
+    fn resolved(path: &Path) -> PathBuf {
+        let mut resolved = PathBuf::new();
+        for component in path.components() {
+            match component {
+                Component::ParentDir => {
+                    resolved.pop();
+                }
+                other => resolved.push(other),
+            }
+        }
+        resolved
+    }
+
+    #[test]
+    fn inside_the_macos_app_each_program_finds_the_other() {
+        let daemon_folder = Path::new("/Applications/Snappy.app/Contents/MacOS");
+        let app = resolved(&daemon_folder.join(BUNDLED_APP));
+        assert_eq!(app.file_name().unwrap(), "snappy-app");
+        let daemon = resolved(&app.parent().unwrap().join(BUNDLED_DAEMON));
+        assert_eq!(daemon, daemon_folder.join("snappy"));
+    }
+}

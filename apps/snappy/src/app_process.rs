@@ -6,6 +6,7 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 
 use snappy_engine::Input;
 use snappy_ipc::{PROTOCOL_VERSION, ToApp, ToDaemon, read_message, write_message};
+use snappy_platform::launch;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// The app's process, while it runs.
@@ -104,13 +105,7 @@ fn executable() -> std::io::Result<PathBuf> {
     let folder = daemon
         .parent()
         .ok_or_else(|| std::io::Error::other("no executable folder"))?;
-    let bundled = folder.join("../Helpers/Snappy App.app/Contents/MacOS/snappy-app");
-    let name = if cfg!(windows) {
-        "snappy-app.exe"
-    } else {
-        "snappy-app"
-    };
-    let candidates = [bundled, folder.join(name)];
+    let candidates = [folder.join(launch::BUNDLED_APP), folder.join(launch::APP_PROGRAM)];
     candidates
         .into_iter()
         .find(|path| path.exists())

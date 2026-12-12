@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from "@playwright/test";
 
 import type { FakeDaemon } from "../src/bridge/fake/fakeDaemon";
 import type { FakeFiles } from "../src/bridge/fake/fakeFiles";
+import type { FakeUninstaller } from "../src/bridge/fake/fakeUninstaller";
 import type { FakeWindow } from "../src/bridge/fake/fakeWindow";
 import type { Command } from "../src/bridge/protocol";
 import type { KeyChord } from "../src/core/model";
@@ -11,6 +12,7 @@ declare global {
     snappyFake: FakeDaemon;
     snappyFiles: FakeFiles;
     snappyWindow: FakeWindow;
+    snappyUninstaller: FakeUninstaller;
   }
 }
 

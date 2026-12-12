@@ -7,7 +7,7 @@ This page is for anyone changing how Snappy starts, stops, or talks to its windo
 The daemon, `snappy`, understands one subcommand, these flags, and two environment variables. Their names are defined in `crates/platform/src/launch.rs`, and `apps/snappy/src/arguments.rs` reads them.
 
 - `--background` starts it quietly, as the login item does. Started any other way, as when someone opens Snappy from a launcher, it also opens Snappy's window.
-- `snappy uninstall` removes Snappy: everything it added, its files, and the program. After it, `--delete-settings` deletes the settings file too, and `--yes` goes ahead without asking. [Uninstalling](#uninstalling) explains it.
+- `snappy uninstall` removes Snappy: everything it added, its files, and the program. After it, `--delete-settings` deletes the settings file too, and `--yes` goes ahead without asking. Settings' **Uninstall Snappy…** button runs it too. [Uninstalling](#uninstalling) explains it.
 - `SNAPPY_HOME=<folder>` keeps every file Snappy writes in that folder instead of the usual places. The tests use it to run the daemon against scratch settings.
 - `SNAPPY_DEBUG=1` turns the debug log on, whatever the settings say.
 
@@ -52,7 +52,7 @@ Those pipes are the only connection between the two. There's no socket to find o
 
 The window starts hidden and shows once the UI has drawn. The web view takes a moment to start, and a window shown before then would sit empty and ignore clicks. If the UI hasn't drawn within 3 seconds, the window shows anyway, so a UI that fails to start still leaves a window to close (`src/visibility.rs`). On macOS the app is an accessory app from launch, with no Dock icon; switching to that only once the window showed would hand activation back to the app that had it, leaving the window in front but not taking clicks. It also stays inactive until the window shows: the active app is sent the pointer's events, which back up while the web view starts, and when the window server drops that backlog it drops the activation with it.
 
-The app quits when its window closes. If someone asks for the window while the app is already running, the daemon tells it to come forward, first switching to the workspace the window is in if that workspace isn't showing.
+The app quits when its window closes, and when the daemon closes the pipes, except while an uninstall it started runs ([From Snappy's window](#from-snappys-window)). If someone asks for the window while the app is already running, the daemon tells it to come forward, first switching to the workspace the window is in if that workspace isn't showing.
 
 ## What the two programs say to each other
 
@@ -87,7 +87,7 @@ That keeps the file in the program that showed the picker, and the daemon never 
 
 The app is two layers.
 
-**A Rust shell**, in `apps/app/src-tauri`, built with Tauri. It passes messages between the pipes and the web UI, adds the Edit menu that text fields on macOS need for copy and paste, reports which display the window is on, shows the window when the UI says it has drawn or after a deadline, and reads and writes import and export files (`src/settings_file.rs`). Its content security policy allows only bundled files, and its one plugin is the file dialog.
+**A Rust shell**, in `apps/app/src-tauri`, built with Tauri. It passes messages between the pipes and the web UI, adds the Edit menu that text fields on macOS need for copy and paste, reports which display the window is on, shows the window when the UI says it has drawn or after a deadline, reads and writes import and export files (`src/settings_file.rs`), and runs the uninstall Settings asks for (`src/uninstall.rs`). Its content security policy allows only bundled files, and its one plugin is the file dialog.
 
 **A React UI**, in `apps/app/ui/src`. It has four pages, Layouts, Editor, Workspaces, and Settings, each in a folder of its own. `state/daemonClient.ts` sends commands and turns each new state into what the pages draw.
 
@@ -154,6 +154,17 @@ A crash leaves things as stopping for a restart does. [Restarts](features.md#aft
 On Windows a running program can't delete itself, so the removal waits until `snappy uninstall` has exited: a hidden PowerShell waits for its process, then runs the uninstaller. Both installers then take Snappy off Settings → Apps.
 
 It says what it did, one line at a time, and exits with status 1 if anything is left or the person said no. On Windows the daemon has no console of its own, so it attaches to the terminal it was run from, or opens one as step 3 says.
+
+### From Snappy's window
+
+Settings ends with **Uninstall Snappy…**. It asks first, "Uninstall Snappy?", with **Also delete my settings** unticked, then the app's shell runs the daemon's program, the one inside the macOS app or beside the app's own, as `snappy uninstall --yes`, adding `--delete-settings` when the box is ticked. So it's the same uninstall as in a terminal, step for step. It has no terminal, so a removal that needs an administrator shows the system's password dialog (step 1), and on Windows the setup program's or Windows Installer's own uninstall takes over once it exits, as above.
+
+The window shows each line the uninstall says as it goes. The uninstall quits the daemon, which closes the app's pipes; the app stays open anyway until the uninstall ends. Then:
+
+- **Everything went**: the window says Snappy is uninstalled and the app closes itself, after two seconds, or at once on Windows, where the installer's uninstaller starts the moment `snappy uninstall` exits and can't delete a program that still runs.
+- **Something is left**, such as a password dialog someone cancelled: the window says what, and stays open. **Close** goes back to the app while the daemon still runs, as when the uninstall stopped before quitting it, and closes the app otherwise.
+
+With Homebrew, the cask's quit list names Snappy's window too, so `brew uninstall` may close it while it removes the app. The uninstall carries on without it: what it says no longer has anywhere to go, and that never stops it.
 
 ### When an installer removes Snappy
 

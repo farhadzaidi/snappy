@@ -33,3 +33,37 @@
   display: flex;
   gap: 10px;
 }
+
+.checkbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.checkbox input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--destructive);
+}
+
+.uninstall-dialog {
+  width: 480px;
+}
+
+.uninstall-log {
+  max-height: 200px;
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  overflow-y: auto;
+  list-style: none;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font: 12px var(--font-mono);
+  overflow-wrap: anywhere;
+  user-select: text;
+}

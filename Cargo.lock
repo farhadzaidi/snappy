@@ -3965,6 +3965,7 @@ dependencies = [
  "serde_json",
  "snappy-core",
  "snappy-ipc",
+ "snappy-platform",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

@@ -9,6 +9,7 @@ use std::thread;
 use snappy_ipc::{Command, DAEMON_ARGUMENT, PROTOCOL_VERSION, ToApp, ToDaemon, read_message, write_message};
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::uninstall::Uninstall;
 use crate::visibility::Visibility;
 
 /// The event that carries daemon messages to the web UI.
@@ -116,18 +117,22 @@ fn write_loop(receiver: Receiver<ToDaemon>) {
     }
 }
 
-/// Read until the daemon closes the pipe, then quit: the app never outlives it.
+/// Read until the daemon closes the pipe, then quit: the app never outlives it, except to see
+/// an uninstall that quit the daemon through to its end.
 fn read_loop(app: &AppHandle) {
     let mut input = io::stdin().lock();
-    loop {
+    let code = loop {
         match read_message::<ToApp>(&mut input) {
             Ok(Some(message)) => handle(app, message),
-            Ok(None) => return app.exit(0),
+            Ok(None) => break 0,
             Err(error) => {
                 eprintln!("snappy-app: couldn't read from the daemon: {error}");
-                return app.exit(1);
+                break 1;
             }
         }
+    };
+    if !app.state::<Uninstall>().outlives_daemon() {
+        app.exit(code);
     }
 }
 

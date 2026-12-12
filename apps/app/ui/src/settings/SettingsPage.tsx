@@ -3,6 +3,7 @@ import { ResetGroup } from "./Resets";
 import { ShortcutGroups } from "./ShortcutGroups";
 import { SnappingGroup } from "./SnappingGroup";
 import { SnappyKeyGroup } from "./SnappyKeyGroup";
+import { UninstallGroup } from "./UninstallGroup";
 
 /** The Settings page. */
 export function SettingsPage() {
@@ -17,6 +18,7 @@ export function SettingsPage() {
         <BackupGroup />
         <DebugGroup />
         <ResetGroup />
+        <UninstallGroup />
       </div>
     </div>
   );
