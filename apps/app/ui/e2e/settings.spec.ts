@@ -36,7 +36,7 @@ const GROUPS = [
   "Focus and selection",
   "Workspaces",
   "Window history",
-  "Startup & access",
+  "Startup",
   "Backup & restore",
   "Debug",
   "Reset",
@@ -377,36 +377,13 @@ test("window history has undo and redo recorders with no default", async ({ page
   await expect(history.getByRole("button", { name: "Redo window move", exact: true })).toBeVisible();
 });
 
-test("startup and access show the login item and accessibility's status", async ({ page }) => {
-  const startup = group(page, "Startup & access");
-  await page.getByRole("switch", { name: "Open at login" }).click();
+test("startup turns Open at login on and has no access controls", async ({ page }) => {
+  const startup = group(page, "Startup");
+  await startup.getByRole("switch", { name: "Open at login" }).click();
   expect(await lastCommandOf(page, "setLoginItem")).toEqual({ kind: "setLoginItem", enabled: true });
-  const status = startup.locator(".row", { hasText: "Accessibility" }).locator(".status-badge");
-  await expect(status).toHaveText("Allowed");
-  await expect(status).toHaveAttribute("data-good", "true");
-  await expect(startup.getByRole("button", { name: "Check access" })).toHaveCount(0);
-
-  await page.evaluate(() =>
-    window.snappyFake.patchState((state) => ({
-      ...state,
-      settings: { ...state.settings, snapping: { ...state.settings.snapping, enabled: false } },
-      snapping: { ...state.snapping, live: false, permissionGranted: false },
-    })),
-  );
-  await expect(status).toHaveText("Not allowed");
-  await expect(status).toHaveAttribute("data-good", "false");
-  await startup.getByRole("button", { name: "Check access" }).click();
-  expect(await lastCommandOf(page, "setSnapping")).toEqual({ kind: "setSnapping", enabled: true });
-  await expect(status).toHaveText("Not allowed");
-
-  await page.evaluate(() =>
-    window.snappyFake.patchState((state) => ({
-      ...state,
-      snapping: { ...state.snapping, live: true, permissionGranted: true },
-    })),
-  );
-  await expect(status).toHaveText("Allowed");
-  await expect(startup.getByRole("button", { name: "Check access" })).toHaveCount(0);
+  await page.evaluate(() => window.snappyFake.setPermissionGranted(false));
+  await expect(startup.getByText("Accessibility")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Check access" })).toHaveCount(0);
 });
 
 test("the debug log is turned on in Settings and shows where it's written", async ({ page }) => {
@@ -417,13 +394,6 @@ test("the debug log is turned on in Settings and shows where it's written", asyn
   expect(await lastCommandOf(page, "setDebugLog")).toEqual({ kind: "setDebugLog", enabled: true });
   await expect(logToggle).toBeChecked();
   await expect(group(page, "Debug").getByText("~/Library/Logs/Snappy/debug.jsonl")).toBeVisible();
-});
-
-test("platforms without a permission step hide the access controls", async ({ page }) => {
-  await openApp(page, "linux");
-  await showPage(page, "Settings");
-  await expect(page.locator(".status-badge")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Check access" })).toHaveCount(0);
 });
 
 test("export writes the chosen file and import sends its text", async ({ page }) => {

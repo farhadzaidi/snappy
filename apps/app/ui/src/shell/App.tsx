@@ -8,12 +8,13 @@ import { displayWithFrame, type Page } from "../state/session";
 import { useAppState, useServices, useSession } from "../state/services";
 import { WorkspacesPage } from "../workspaces/WorkspacesPage";
 import { Header } from "./Header";
-import { Toast } from "./Toast";
+import { PermissionBanner } from "./PermissionBanner";
 import { ShellNotices } from "./ShellNotices";
+import { Toast } from "./Toast";
 
 /**
- * The window: header, why snapping can't run when it can't, the current page, and the toast. Pages
- * wait for the daemon's first State.
+ * The window: header, the permission Snappy needs while it's missing, why snapping can't run
+ * when it can't, the current page, and the toast. Pages wait for the daemon's first State.
  */
 export function App() {
   useShowWindowOnceDrawn();
@@ -24,6 +25,7 @@ export function App() {
   return (
     <div className="app">
       <Header />
+      {connected && <PermissionBanner />}
       {connected && <ShellNotices />}
       <main className="page" data-page={page}>
         {connected && (

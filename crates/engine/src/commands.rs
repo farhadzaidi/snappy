@@ -138,7 +138,12 @@ fn apply<P: Platform>(core: &mut EngineState<P>, command: Command) -> Result<(),
         Command::SetHistoryShortcut { step, chord } => change(core, |s| s.history.set(step, chord)),
         Command::SetLoginItem { enabled } => core.platform.set_enabled(enabled),
         Command::SetDebugLog { enabled } => change(core, |s| s.debug_log = enabled),
+        // Asking lists Snappy where the permission is granted, which it may not be yet, as
+        // after its entry was reset, so the page opens with Snappy there to switch on.
         Command::OpenPermissionSettings => {
+            if core.capabilities.needs_permission && !core.has_permission() {
+                core.platform.request_access();
+            }
             core.platform.open_settings_page();
             Ok(())
         }
@@ -298,7 +303,9 @@ fn ask_for_access<P: Platform>(core: &mut EngineState<P>, feature: &str) {
             "Allow Snappy in Accessibility. {feature} will start automatically."
         ));
     } else {
-        core.announce_error("Open System Settings → Privacy & Security → Accessibility and allow Snappy.");
+        core.announce_error(
+            "Snappy couldn't ask for Accessibility. Click Open System Settings at the top of Snappy's window, then allow Snappy.",
+        );
     }
 }
 

@@ -8,10 +8,10 @@ import type { AppState, Command, ToApp } from "../protocol";
 import type { FakeFiles } from "./fakeFiles";
 import type { FakeWindow } from "./fakeWindow";
 import { FAKE_DISPLAYS, initialState } from "./fixtures";
-import { applyCommand } from "./reducer";
+import { applyCommand, withDerivedState } from "./reducer";
 
 /** The daemon's protocol version; `snappy-ipc` checks this copy matches its own. */
-const PROTOCOL_VERSION = 8;
+const PROTOCOL_VERSION = 9;
 
 /**
  * The same key for every spelling of one shortcut, such as Snappy + K and its modifiers held
@@ -97,6 +97,16 @@ export class FakeDaemon implements Transport {
   patchState(change: (state: AppState) => AppState): void {
     this.state = change(this.state);
     this.listeners.forEach((listener) => this.deliver(listener, [this.stateMessage()]));
+  }
+
+  /**
+   * Grant the permission or take it away, as someone does in the system's settings while the
+   * daemon watches; snapping and workspaces follow as the daemon's do.
+   */
+  setPermissionGranted(granted: boolean): void {
+    this.patchState((state) =>
+      withDerivedState({ ...state, snapping: { ...state.snapping, permissionGranted: granted } }),
+    );
   }
 
   private stateMessage(): ToApp {

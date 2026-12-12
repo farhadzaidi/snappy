@@ -1,34 +1,33 @@
 import { useAppState, useSend } from "../state/services";
-import { PauseIcon, PlayIcon, RefreshIcon } from "../ui/icons";
+import { PauseIcon, PlayIcon } from "../ui/icons";
+
+/** Said on the button while it can't turn snapping on, without a reason of the platform's. */
+const NEEDS_PERMISSION = "Allow Snappy in Accessibility first.";
 
 /**
- * "Snapping on" while live, "Check access" while waiting for permission, and
- * "Enable snapping" otherwise. A click turns snapping off while live and on otherwise.
+ * "Snapping on" while live, and "Enable snapping" otherwise. A click turns snapping off while
+ * live and on otherwise. It waits while snapping can't run, or the permission it needs is
+ * missing, which the banner above the page asks for.
  */
 export function SnappingButton() {
   const { snapping } = useAppState();
   const send = useSend();
-  const title = snapping.live
-    ? "Snapping on"
-    : snapping.waitingForPermission
-      ? "Check access"
-      : "Enable snapping";
-  const icon = snapping.live ? <PauseIcon /> : snapping.waitingForPermission ? <RefreshIcon /> : <PlayIcon />;
+  const missingPermission = snapping.needsPermission && !snapping.permissionGranted;
+  const reason = snapping.unavailableReason ?? (missingPermission ? NEEDS_PERMISSION : null);
 
   return (
     <button
       type="button"
       className="snapping-button"
       data-live={snapping.live}
-      // A toggle for assistive technology, except while it checks access, which is an action.
-      aria-pressed={snapping.waitingForPermission ? undefined : snapping.live}
-      disabled={snapping.unavailableReason !== null}
-      title={snapping.unavailableReason ?? undefined}
+      aria-pressed={snapping.live}
+      disabled={reason !== null}
+      title={reason ?? undefined}
       onClick={() => void send({ kind: "setSnapping", enabled: !snapping.live })}
     >
       <span className="status-dot" aria-hidden="true" />
-      <span>{title}</span>
-      {icon}
+      <span>{snapping.live ? "Snapping on" : "Enable snapping"}</span>
+      {snapping.live ? <PauseIcon /> : <PlayIcon />}
     </button>
   );
 }

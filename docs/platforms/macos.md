@@ -110,7 +110,9 @@ How it looks depends on the stack:
 
 ## Permissions
 
-Snappy needs Accessibility (`src/permissions.rs`). While snapping is on and the permission is missing, Snappy checks for it once a second, and only then. When the permission is taken away, Snappy notices without polling: from the system's accessibility notification, and from Accessibility calls failing.
+Snappy needs Accessibility (`src/permissions.rs`). In System Settings it's under Privacy & Security → Accessibility; macOS 27 shows it on a page titled Device Control and Data Access. While the permission is missing, a banner at the top of Snappy's window says so, on every page, and its **Open System Settings** button opens the Accessibility list (`OpenPermissionSettings`).
+
+While the permission is missing and snapping is on, or Snappy's window is open, Snappy checks for it once a second, and only then; opening the window also checks at once. So granting it takes the banner away, and starts snapping if it's on, with no click. When the permission is taken away, Snappy notices without polling: from the system's accessibility notification, and from Accessibility calls failing.
 
 ## Starting, quitting, and starting at login
 

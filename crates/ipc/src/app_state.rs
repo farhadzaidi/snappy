@@ -36,7 +36,6 @@ pub struct AppState {
 #[serde(rename_all = "camelCase")]
 pub struct SnappingState {
     pub live: bool,
-    pub waiting_for_permission: bool,
     pub permission_granted: bool,
     pub needs_permission: bool,
     pub preview_visible: bool,

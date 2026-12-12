@@ -52,6 +52,39 @@
   background: var(--mint-wash);
 }
 
+/* Big enough to see from any page: Snappy can't move a window until it's dealt with. */
+.permission-banner {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 16px 28px 0;
+  padding: 18px 20px;
+  border-radius: var(--radius-panel);
+  border: 1px solid rgb(var(--warning-rgb) / 40%);
+  background: rgb(var(--warning-rgb) / 10%);
+}
+
+.permission-banner-icon {
+  display: grid;
+  color: var(--warning);
+}
+
+.permission-banner-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.permission-banner-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.permission-banner-text p {
+  color: var(--muted);
+}
+
 .shell-notice {
   display: flex;
   align-items: center;

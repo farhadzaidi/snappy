@@ -1,44 +1,26 @@
-// The groups about Snappy itself: starting at login and its access, backups, and the
-// debug log.
+// The groups about Snappy itself: starting at login, backups, and the debug log.
 
 import { useAppState, useSend, useServices } from "../state/services";
 import { Button } from "../ui/Button";
-import { Group, Row } from "../ui/Group";
+import { Group } from "../ui/Group";
 import { Toggle } from "../ui/Toggle";
 import { exportSettings, importSettings } from "./settingsBackup";
-import { StatusBadge } from "./StatusBadge";
 
-/** The login item, and Accessibility where the platform has a permission step. */
+/** The login item. */
 export function StartupGroup() {
-  const { loginItemEnabled, snapping } = useAppState();
+  const { loginItemEnabled } = useAppState();
   const send = useSend();
   return (
     <Group
-      title="Startup & access"
-      caption={
-        snapping.needsPermission ? "Open Snappy at login, and check its access." : "Open Snappy at login."
-      }
-      info={
-        snapping.needsPermission
-          ? "Allow Snappy in System Settings → Privacy & Security → Accessibility."
-          : "Snappy starts in the background when you log in."
-      }
+      title="Startup"
+      caption="Open Snappy at login."
+      info="Snappy starts in the background when you log in."
     >
       <Toggle
         label="Open at login"
         checked={loginItemEnabled}
         onChange={(enabled) => void send({ kind: "setLoginItem", enabled })}
       />
-      {snapping.needsPermission && (
-        <Row label="Accessibility">
-          <StatusBadge good={snapping.permissionGranted}>
-            {snapping.permissionGranted ? "Allowed" : "Not allowed"}
-          </StatusBadge>
-          {!snapping.permissionGranted && (
-            <Button onClick={() => void send({ kind: "setSnapping", enabled: true })}>Check access</Button>
-          )}
-        </Row>
-      )}
     </Group>
   );
 }

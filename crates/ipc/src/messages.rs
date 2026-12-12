@@ -6,7 +6,7 @@ use snappy_core::shortcuts::Refusal;
 use crate::app_state::AppState;
 use crate::command::Command;
 
-pub const PROTOCOL_VERSION: u32 = 8;
+pub const PROTOCOL_VERSION: u32 = 9;
 
 /// Daemon to app.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

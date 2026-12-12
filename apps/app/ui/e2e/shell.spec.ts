@@ -81,3 +81,70 @@ test("the page tabs are all one width", async ({ page }) => {
   expect(widths).toHaveLength(4);
   expect(new Set(widths).size).toBe(1);
 });
+
+const banner = (page: Page) => page.getByRole("region", { name: "Snappy needs Accessibility access" });
+
+test("without Accessibility a banner on every page asks for it, and goes once it's granted", async ({
+  page,
+}) => {
+  await openApp(page);
+  await expect(banner(page)).toHaveCount(0);
+  const snapping = page.locator(".snapping-button");
+  await expect(snapping).toHaveText("Snapping on");
+
+  await page.evaluate(() => window.snappyFake.setPermissionGranted(false));
+  await expect(banner(page)).toBeVisible();
+  await expect(snapping).toHaveText("Enable snapping");
+  await expect(snapping).toBeDisabled();
+  await expect(snapping).toHaveAttribute("title", "Allow Snappy in Accessibility first.");
+  for (const title of ["Editor", "Workspaces", "Settings", "Layouts"] as const) {
+    await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: title }).click();
+    await expect(banner(page)).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: "Check access" })).toHaveCount(0);
+
+  await banner(page).getByRole("button", { name: "Open System Settings" }).click();
+  expect(await lastCommandOf(page, "openPermissionSettings")).toEqual({ kind: "openPermissionSettings" });
+  await expect(banner(page)).toBeVisible();
+
+  await page.evaluate(() => window.snappyFake.setPermissionGranted(true));
+  await expect(banner(page)).toHaveCount(0);
+  await expect(snapping).toHaveText("Snapping on");
+  await expect(snapping).toBeEnabled();
+});
+
+test("without Accessibility the rest of the app still works", async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => window.snappyFake.setPermissionGranted(false));
+  await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("switch", { name: "Debug log" }).click();
+  expect(await lastCommandOf(page, "setDebugLog")).toEqual({ kind: "setDebugLog", enabled: true });
+});
+
+test("snapping turned off stays off when Accessibility is granted", async ({ page }) => {
+  await openApp(page);
+  const snapping = page.locator(".snapping-button");
+  await snapping.click();
+  await expect(snapping).toHaveText("Enable snapping");
+  await page.evaluate(() => window.snappyFake.setPermissionGranted(false));
+  await expect(snapping).toBeDisabled();
+  await page.evaluate(() => window.snappyFake.setPermissionGranted(true));
+  await expect(snapping).toHaveText("Enable snapping");
+  await expect(snapping).toBeEnabled();
+  await snapping.click();
+  await expect(snapping).toHaveText("Snapping on");
+});
+
+test("platforms without a permission step never show the banner", async ({ page }) => {
+  for (const platform of ["windows", "linux"]) {
+    await openApp(page, platform);
+    await page.evaluate(() =>
+      window.snappyFake.patchState((state) => ({
+        ...state,
+        snapping: { ...state.snapping, permissionGranted: false },
+      })),
+    );
+    await expect(page.locator(".snapping-button")).toHaveText("Snapping on");
+    await expect(banner(page)).toHaveCount(0);
+  }
+});

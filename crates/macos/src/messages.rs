@@ -31,7 +31,7 @@ pub const LOGIN_ITEM_NOT_REMOVED: &str =
 /// What `snappy uninstall` says about the Accessibility list.
 pub const ACCESSIBILITY_RESET: &str = "Took Snappy off the Accessibility list.";
 pub const ACCESSIBILITY_NOT_RESET: &str = "Snappy couldn't take itself off the Accessibility list. \
-     Remove it in System Settings > Privacy & Security > Accessibility.";
+     Remove it from that list in System Settings.";
 
 /// An app rejected a position or size write.
 pub fn declined(code: i32) -> WindowError {

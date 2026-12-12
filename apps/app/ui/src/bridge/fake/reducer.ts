@@ -221,7 +221,7 @@ function withStatus(outcome: Edited, message: string, notify = true): Outcome {
 }
 
 /** Live control and workspaces run only with permission. */
-function withDerivedState(state: AppState): AppState {
+export function withDerivedState(state: AppState): AppState {
   const granted = state.snapping.permissionGranted;
   return {
     ...state,
@@ -233,10 +233,7 @@ function withDerivedState(state: AppState): AppState {
 function setSnapping(state: AppState, enabled: boolean): Outcome {
   const settings = { ...state.settings, snapping: { ...state.settings.snapping, enabled } };
   const granted = state.snapping.permissionGranted;
-  const saved = save(
-    { ...state, snapping: { ...state.snapping, waitingForPermission: enabled && !granted } },
-    settings,
-  );
+  const saved = save(state, settings);
   const dragModifier = modifierLabel(settings.snapping.dragModifier, state.platform);
   if (!enabled) {
     return withStatus(saved, "Snapping is paused.");

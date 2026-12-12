@@ -50,7 +50,6 @@ impl<P: Platform> EngineState<P> {
             platform: self.capabilities.platform,
             snapping: SnappingState {
                 live: self.live,
-                waiting_for_permission: self.settings.snapping.enabled && !self.permission_granted,
                 permission_granted: self.permission_granted,
                 needs_permission: self.capabilities.needs_permission,
                 preview_visible: self.preview.is_some(),

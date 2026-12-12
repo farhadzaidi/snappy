@@ -30,7 +30,6 @@ export interface Display {
 
 export interface SnappingState {
   live: boolean;
-  waitingForPermission: boolean;
   permissionGranted: boolean;
   needsPermission: boolean;
   previewVisible: boolean;

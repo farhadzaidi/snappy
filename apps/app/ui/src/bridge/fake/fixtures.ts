@@ -31,7 +31,6 @@ export function initialState(platform: PlatformName): AppState {
     platform,
     snapping: {
       live: validation.valid.snapping.enabled,
-      waitingForPermission: false,
       permissionGranted: true,
       needsPermission: platform === "macos",
       previewVisible: false,
