@@ -144,7 +144,7 @@ Notes for your system:
 <details>
 <summary><b>macOS</b></summary>
 
-- Allow Snappy in System Settings → Privacy & Security → Accessibility.
+- Allow Snappy in Accessibility: click **Open System Settings** in Snappy's window.
 - Snappy starts working as soon as you do.
 - [More about macOS](docs/platforms/macos.md#limitations)
 
@@ -232,6 +232,8 @@ Windows, in PowerShell:
 ```powershell
 irm https://github.com/farhadzaidi/snappy/releases/latest/download/uninstall.ps1 | iex
 ```
+
+Or click **Uninstall Snappy…** at the bottom of Settings.
 
 This removes Snappy and undoes everything it changed, keeping your settings. To delete those too, add `--delete-settings`:
 
