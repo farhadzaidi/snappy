@@ -27,4 +27,4 @@ These pages explain how Snappy's code works and why it's built that way. For set
 ## Releasing
 
 - [Releasing](releasing/README.md): setting the version, the release workflow, the packages, and signing.
-- [Package managers](releasing/package-managers.md): Homebrew and winget.
+- [Package managers](releasing/package-managers.md): the Homebrew cask.

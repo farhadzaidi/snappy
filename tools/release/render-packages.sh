@@ -1,12 +1,11 @@
 #!/bin/bash
-# Render the Homebrew cask and the winget manifests for one release, from the templates in
-# packaging/ and the release's SHA256SUMS.
+# Render the Homebrew cask for one release, from its template in packaging/ and the release's
+# SHA256SUMS.
 #
 #   tools/release/render-packages.sh <version> <SHA256SUMS> <outdir>
 #
-# <version> has no leading "v", as in 0.1.0. The output is laid out as each channel wants it:
+# <version> has no leading "v", as in 0.1.0. The output is laid out as the tap wants it:
 #   <outdir>/homebrew/Casks/snappy.rb
-#   <outdir>/winget/manifests/f/FarhadZaidi/Snappy/<version>/*.yaml
 set -euo pipefail
 
 if [[ $# -ne 3 ]]; then
@@ -41,8 +40,6 @@ sum_of() {
 }
 
 dmg="$(sum_of "Snappy-$version-macos-universal.dmg")"
-msi_x64="$(sum_of "Snappy-$version-windows-x64.msi")"
-msi_arm64="$(sum_of "Snappy-$version-windows-arm64.msi")"
 
 # Fill in a template, and fail if a placeholder is left, so a new one can't ship unfilled.
 render() {
@@ -50,8 +47,6 @@ render() {
     mkdir -p "$(dirname "$target")"
     sed -e "s/@VERSION@/$version/g" \
         -e "s/@SHA256_MACOS_DMG@/$dmg/g" \
-        -e "s/@SHA256_WINDOWS_X64_MSI@/$msi_x64/g" \
-        -e "s/@SHA256_WINDOWS_ARM64_MSI@/$msi_arm64/g" \
         "$template" >"$target"
     if grep -n '@[A-Z0-9_]*@' "$target" >&2; then
         echo "$template has a placeholder this script doesn't fill" >&2
@@ -62,7 +57,3 @@ render() {
 
 render "$packaging/homebrew/snappy.rb.template" "$out/homebrew/Casks/snappy.rb"
 
-winget="$out/winget/manifests/f/FarhadZaidi/Snappy/$version"
-for template in "$packaging"/winget/*.yaml.template; do
-    render "$template" "$winget/$(basename "$template" .template)"
-done

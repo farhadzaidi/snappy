@@ -40,7 +40,7 @@ pub struct Installation {
 enum Kind {
     /// The -setup.exe's uninstaller.
     SetupProgram { uninstaller: PathBuf },
-    /// The .msi, which winget installs too, by its product code.
+    /// The .msi, by its product code.
     WindowsInstaller { product_code: String },
     /// The programs copied into the usual folder by hand.
     Copy,

@@ -81,14 +81,6 @@ brew install --cask farhadzaidi/tap/snappy
 
 ### Windows
 
-**With winget**
-
-```powershell
-winget install FarhadZaidi.Snappy
-```
-
-**Or download it**
-
 1. Get `Snappy-<version>-windows-x64.msi` or `Snappy-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest). On an Arm PC, get the `arm64` one.
 2. Run it. It isn't signed yet, so SmartScreen may warn you: choose **More info**, then **Run anyway**.
 
@@ -199,7 +191,6 @@ Or hold <kbd>Caps Lock</kbd>, once you turn that on in Settings.
 ## Updating
 
 - Homebrew: `brew upgrade`
-- winget: `winget upgrade FarhadZaidi.Snappy`
 - Downloads: install the newer one over the old one.
 - On GNOME, Snappy may ask you to log out and back in once more.
 
