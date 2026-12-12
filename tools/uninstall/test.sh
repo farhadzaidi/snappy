@@ -128,7 +128,7 @@ run deb ubuntu:24.04 "
     "dpkg-query -W snappy-app >/dev/null 2>&1 && [[ -e /usr/bin/snappy ]]"
 
 run rpm fedora:45 "
-    dnf install -y -q sudo >/dev/null
+    dnf install -y -q sudo util-linux >/dev/null
     package rpm
     rpm -i --nodeps --nosignature /tmp/snappy-app.rpm" \
     "rpm -q snappy-app >/dev/null 2>&1"
