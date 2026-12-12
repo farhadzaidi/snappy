@@ -55,14 +55,12 @@ fn the_powershell_script_names_the_installers_publisher() {
 #[test]
 fn every_release_carries_both_scripts() {
     let workflow = repository_file(".github/workflows/release.yml");
+    let lists = |text: &str| workflow.lines().any(|line| line.trim() == text);
     for script in ["uninstall.sh", "uninstall.ps1"] {
+        assert!(lists(script), "{script} isn't expected");
         assert!(
-            workflow.contains(&format!("\n            {script}\n")),
-            "{script} isn't expected"
-        );
-        assert!(
-            workflow.contains(&format!("source/tools/uninstall/{script}")),
-            "{script} isn't copied"
+            lists(&format!("tools/uninstall/{script}")),
+            "{script} isn't attached"
         );
     }
 }

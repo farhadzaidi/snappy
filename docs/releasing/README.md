@@ -40,21 +40,27 @@ A few things it won't do:
 
 ## What the workflow does
 
-Two workflows in `.github/workflows/` do the work.
+The pipeline itself lives in [ship](https://github.com/farhadzaidi/ship), whose reusable workflows Snappy calls at `@v1`. Snappy keeps only short callers in `.github/workflows/` and its packaging scripts in `tools/release/`:
 
-**`release.yml`** runs when a tag starting with `v` is pushed. It:
+| Caller | Calls | Runs |
+|---|---|---|
+| `release.yml` | ship's `release.yml` | On a `v` tag, or by hand as a dry run |
+| `publish-homebrew.yml` | ship's `publish-homebrew.yml` | When a release is published, or by hand; see [Package managers](package-managers.md) |
+| `pages.yml` | ship's `pages.yml` | On a push to `main` that changes `site/`, or by hand |
+
+`ci.yml`, the checks on every push and pull request, is Snappy's own.
+
+The Release workflow's `build-matrix` names each build's machine, the tools ship installs for it (Rust targets, `wasm-bindgen-cli`, Node.js and pnpm, Python and dmgbuild, WiX with its Util and UI extensions, NSIS, the Linux libraries), and the `tools/release/` script that builds its packages. On a tag, it:
 
 1. checks that the tag matches the version in `Cargo.toml`;
-2. runs `build.yml` to build every package;
+2. builds every package, each on its own kind of machine, and uploads them as artifacts named `packages-<system>`;
 3. adds the install scripts from `tools/install/` and the uninstall scripts from `tools/uninstall/`, so `releases/latest/download/install.sh`, `install.ps1`, `uninstall.sh`, and `uninstall.ps1` are always the latest release's;
 4. checks that every expected file is there, and nothing else;
 5. writes `SHA256SUMS`;
 6. records where each file was built, as [build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations);
 7. creates a **draft** release, with notes generated from the merged pull requests.
 
-**`build.yml`** builds each package on its own kind of machine, and uploads them as artifacts named `packages-<system>`. You can also run it on its own from the Actions tab.
-
-The machines are GitHub's:
+A real release fails unless both Developer ID certificates and the App Store Connect API key are set, so it can't go out unsigned. The machines are GitHub's:
 
 | Packages | Runner |
 |---|---|
@@ -80,7 +86,7 @@ On Windows, for `x64` or `arm64`. It needs WiX 5 with its Util and UI extensions
 pwsh tools\release\windows.ps1 -Arch x64
 ```
 
-On macOS. It needs [dmgbuild](https://github.com/dmgbuild/dmgbuild) 1.6.7 or newer on `PATH`, which lays out the disk image's window and needs Python 3.11 or newer; older versions write a background that current macOS doesn't show, so the script refuses them. It signs and notarizes the disk image and the installer package when [the signing secrets](#signing-the-macos-build) are in its environment, or signs with your own identity named in `SNAPPY_SIGN_IDENTITY`:
+On macOS. It needs [dmgbuild](https://github.com/dmgbuild/dmgbuild) 1.6.7 or newer on `PATH`, which lays out the disk image's window and needs Python 3.11 or newer; older versions write a background that current macOS doesn't show, so the script refuses them. It signs with identities already in your keychains, named in `SNAPPY_SIGN_IDENTITY` (Developer ID Application) and `SNAPPY_INSTALLER_IDENTITY` (Developer ID Installer), and notarizes when the three `APP_STORE_CONNECT_*` variables from [the signing secrets](#signing-the-macos-build) are set too. Without an identity, the app is signed ad hoc and the installer isn't signed:
 
 ```sh
 pip install dmgbuild                      # once, into a Python 3.11 or newer
@@ -208,7 +214,7 @@ The installer package holds the same app, stapled when it was notarized. It's th
 
 ## Signing the macOS build
 
-The macOS build signs and notarizes itself when these repository secrets exist. Add each under the repository's **Settings → Secrets and variables → Actions → New repository secret**. All of them need a paid Apple Developer Program membership.
+The macOS build signs and notarizes itself when these repository secrets exist. ship's release workflow takes them by the same names: it imports the certificates into a keychain of the build's own and passes the identities and the API key to `tools/release/macos.sh`, which notarizes the app before packaging it, then the disk image and the installer. Add each under the repository's **Settings → Secrets and variables → Actions → New repository secret**. All of them need a paid Apple Developer Program membership.
 
 | Secret | What it holds |
 |---|---|

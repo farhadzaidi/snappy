@@ -11,34 +11,36 @@ fn repository_file(path: &str) -> String {
     std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(path)).unwrap()
 }
 
+/// Whether the release workflow has a line that is `text`, as its file lists are written.
+fn release_lists(text: &str) -> bool {
+    repository_file(".github/workflows/release.yml")
+        .lines()
+        .any(|line| line.trim() == text)
+}
+
 #[test]
 fn every_release_carries_both_scripts() {
-    let workflow = repository_file(".github/workflows/release.yml");
     for script in ["install.sh", "install.ps1"] {
+        assert!(release_lists(script), "{script} isn't expected");
         assert!(
-            workflow.contains(&format!("\n            {script}\n")),
-            "{script} isn't expected"
-        );
-        assert!(
-            workflow.contains(&format!("source/tools/install/{script}")),
-            "{script} isn't copied"
+            release_lists(&format!("tools/install/{script}")),
+            "{script} isn't attached"
         );
     }
 }
 
 #[test]
 fn the_scripts_download_the_files_the_release_holds() {
-    let workflow = repository_file(".github/workflows/release.yml");
-    let released = |name: &str| workflow.contains(&format!("\n            \"{name}\"\n"));
+    let released = release_lists;
     let shell = repository_file("tools/install/install.sh");
     for (script, release) in [
         (
             "Snappy-$version-macos-universal.pkg",
-            "Snappy-$v-macos-universal.pkg",
+            "Snappy-{version}-macos-universal.pkg",
         ),
         (
             "Snappy-$version-macos-universal.dmg",
-            "Snappy-$v-macos-universal.dmg",
+            "Snappy-{version}-macos-universal.dmg",
         ),
     ] {
         assert!(
@@ -58,8 +60,8 @@ fn the_scripts_download_the_files_the_release_holds() {
         );
         for (arch, deb_arch) in [(arch, deb_arch), ("aarch64", "arm64")] {
             let release = script
-                .replace("${version}", "${v}")
-                .replace("$version", "$v")
+                .replace("${version}", "{version}")
+                .replace("$version", "{version}")
                 .replace("${deb_arch}", deb_arch)
                 .replace("$arch", arch);
             assert!(released(&release), "the release doesn't hold {release}");
@@ -77,7 +79,7 @@ fn the_scripts_download_the_files_the_release_holds() {
     ] {
         assert!(powershell.contains(script), "install.ps1 doesn't fetch {script}");
         for arch in ["x64", "arm64"] {
-            assert!(released(&format!("Snappy-$v-windows-{arch}{kind}")));
+            assert!(released(&format!("Snappy-{{version}}-windows-{arch}{kind}")));
             assert!(
                 powershell.contains(&format!("{{ '{arch}' }}")),
                 "install.ps1 doesn't know {arch}"
