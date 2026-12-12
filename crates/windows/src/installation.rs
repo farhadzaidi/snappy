@@ -8,7 +8,7 @@
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use snappy_platform::uninstall::{InstalledProgram, Removal};
 use windows::Win32::Foundation::{ERROR_SUCCESS, FILETIME};
@@ -136,8 +136,10 @@ impl InstalledProgram for Installation {
 }
 
 /// Runs `action`, a PowerShell command, once this process has exited, in a PowerShell with no
-/// window of its own that outlives this one.
-fn after_this_exits(action: &str) -> std::io::Result<()> {
+/// window of its own that outlives this one. It holds none of this process's standard handles,
+/// so whoever reads what `snappy uninstall` says, such as Snappy's window, sees the end of it
+/// when it exits rather than when the PowerShell does.
+pub(crate) fn after_this_exits(action: &str) -> std::io::Result<()> {
     let script = format!(
         "Wait-Process -Id {} -ErrorAction SilentlyContinue; {action}",
         std::process::id()
@@ -155,13 +157,16 @@ fn after_this_exits(action: &str) -> std::io::Result<()> {
             "-Command",
             &script,
         ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW.0)
         .spawn()
         .map(|_| ())
 }
 
 /// `path` as a single-quoted PowerShell string, in which only a quote needs doubling.
-fn quoted(path: &Path) -> String {
+pub(crate) fn quoted(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', "''"))
 }
 

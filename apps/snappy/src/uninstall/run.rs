@@ -123,10 +123,13 @@ fn remove_files(paths: &Paths, keep: Option<&Path>) -> bool {
             }
             Ok(true) => say!("{}", deleted(&target)),
             Ok(false) => {}
-            Err(error) => {
-                say!("{}", not_deleted(&target, &error));
-                complete = false;
-            }
+            Err(error) => match system::remove_once_released(&target, &error) {
+                Some(removal) => complete &= report(removal),
+                None => {
+                    say!("{}", not_deleted(&target, &error));
+                    complete = false;
+                }
+            },
         }
     }
     complete

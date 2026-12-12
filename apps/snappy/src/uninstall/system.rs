@@ -98,6 +98,20 @@ pub fn runs_as_root() -> bool {
     false
 }
 
+/// Deletes `target` later, when deleting it now failed with `error` only because a running
+/// program holds it open: on Windows, the web view of Snappy's window, which runs the
+/// uninstall and closes once it's done. Elsewhere files held open delete like any others.
+#[cfg(windows)]
+pub fn remove_once_released(target: &std::path::Path, error: &std::io::Error) -> Option<Removal> {
+    snappy_windows::uninstall::held_open(error)
+        .then(|| snappy_windows::uninstall::remove_once_released(target))
+}
+
+#[cfg(not(windows))]
+pub fn remove_once_released(_target: &std::path::Path, _error: &std::io::Error) -> Option<Removal> {
+    None
+}
+
 #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
 pub fn request_quit(_paths: &Paths) -> QuitRequest {
     QuitRequest::NotRunning

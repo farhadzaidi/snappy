@@ -35,6 +35,17 @@ pub fn copy_removed_on_exit(folder: &std::path::Path) -> String {
     format!("{} is deleted as soon as this finishes.", folder.display())
 }
 
+pub fn deleted_once_closed(folder: &std::path::Path) -> String {
+    format!("{} is deleted once Snappy's window closes.", folder.display())
+}
+
+pub fn not_deleted_once_closed(folder: &std::path::Path) -> String {
+    format!(
+        "Couldn't delete {} while Snappy's window has it open. Delete it once the window closes.",
+        folder.display()
+    )
+}
+
 pub fn unavailable(message: &str) -> WindowError {
     WindowError::unavailable(message)
 }

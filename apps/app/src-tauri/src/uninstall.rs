@@ -8,6 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -26,6 +27,9 @@ pub const UNINSTALL_EVENT: &str = "snappy://uninstall";
 const CLOSE_AFTER: Duration = Duration::ZERO;
 #[cfg(not(windows))]
 const CLOSE_AFTER: Duration = Duration::from_secs(2);
+
+/// How long the uninstall's last lines get to arrive once it has exited.
+const LAST_LINES_WAIT: Duration = Duration::from_millis(500);
 
 /// Whether an uninstall is running, and whether the daemon has gone.
 #[derive(Default)]
@@ -108,14 +112,23 @@ fn uninstall(app: &AppHandle, delete_settings: bool) -> Result<bool, UninstallEr
         command.creation_flags(CREATE_NO_WINDOW);
     }
     let mut child = command.spawn().map_err(|_| UninstallError::NotStarted)?;
+    // What the uninstall starts may hold its output open after it exits, so the uninstall's
+    // exit ends the wait, and the output is read only a moment longer.
+    let (finished, read_all) = mpsc::channel();
     if let Some(output) = child.stdout.take() {
-        for line in BufReader::new(output).lines().map_while(Result::ok) {
-            if let Err(error) = app.emit(UNINSTALL_EVENT, line) {
-                eprintln!("snappy-app: couldn't relay the uninstall's progress: {error}");
+        let app = app.clone();
+        thread::spawn(move || {
+            for line in BufReader::new(output).lines().map_while(Result::ok) {
+                if let Err(error) = app.emit(UNINSTALL_EVENT, line) {
+                    eprintln!("snappy-app: couldn't relay the uninstall's progress: {error}");
+                }
             }
-        }
+            let _ = finished.send(());
+        });
     }
-    Ok(child.wait().is_ok_and(|status| status.success()))
+    let succeeded = child.wait().is_ok_and(|status| status.success());
+    let _ = read_all.recv_timeout(LAST_LINES_WAIT);
+    Ok(succeeded)
 }
 
 /// What the window asks `snappy uninstall`: to go ahead, since the window asked first.
