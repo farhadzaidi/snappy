@@ -208,29 +208,15 @@ Windows, in PowerShell:
 irm https://github.com/farhadzaidi/snappy/releases/latest/download/uninstall.ps1 | iex
 ```
 
-The script finds Snappy and runs `snappy uninstall`, which asks once, then:
-
-- quits Snappy, bringing back any windows hidden in other workspaces;
-- turns off **Open at login**, and gives Caps Lock back;
-- removes Snappy's GNOME extension and KDE settings;
-- deletes Snappy's logs and other files, keeping your settings for next time;
-- removes Snappy the way you installed it: with Homebrew, the `.pkg` or `.dmg`, the Windows installer you used, or the `.deb`, `.rpm`, or tarball. It asks for your password first when that needs sudo.
-
-To delete your settings too, add `--delete-settings` on macOS and Linux:
+This removes Snappy and undoes everything it changed, keeping your settings. To delete those too, add `--delete-settings`:
 
 ```sh
 /bin/bash -c "$(curl -fsSL https://github.com/farhadzaidi/snappy/releases/latest/download/uninstall.sh)" _ --delete-settings
 ```
 
-or `-DeleteSettings` on Windows:
-
 ```powershell
 & ([scriptblock]::Create((irm https://github.com/farhadzaidi/snappy/releases/latest/download/uninstall.ps1))) -DeleteSettings
 ```
-
-Uninstalling Snappy from Settings → Apps on Windows, or with `brew uninstall --cask snappy`, does the same, keeping your settings; `brew uninstall --zap` deletes those too. Removing the `.deb` or `.rpm` with your package manager removes only the program, so use the script instead.
-
-You can also run `snappy uninstall [--delete-settings]` yourself, from inside Snappy's install: `/Applications/Snappy.app/Contents/MacOS/snappy` on macOS, `snappy` on Linux. Your settings are in `~/Library/Application Support/Snappy/` on macOS, `%APPDATA%\Snappy\` on Windows, and `~/.config/snappy/` on Linux.
 
 ## Contributing
 
