@@ -25,7 +25,7 @@ export function PermissionBanner() {
         <h2 id={titleId} className="permission-banner-title">
           Snappy needs Accessibility access
         </h2>
-        <p>Snappy moves windows through Accessibility. Allow Snappy there, and this goes away by itself.</p>
+        <p>Turn on Snappy in Accessibility settings so it can move and resize your windows.</p>
       </div>
       <Button variant="primary" onClick={() => void send({ kind: "openPermissionSettings" })}>
         Open System Settings
