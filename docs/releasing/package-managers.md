@@ -4,7 +4,7 @@ This page is for the maintainer keeping Snappy's Homebrew cask up to date. It co
 
 Homebrew is the only package manager Snappy publishes to. Windows and Linux users download the packages from the GitHub release.
 
-When you publish a release on GitHub, the **Publish packages** workflow (`.github/workflows/publish-packages.yml`) updates the cask `snappy` in `farhadzaidi/homebrew-tap`. It pushes with the `PACKAGE_PUBLISHING_TOKEN` secret. Without the secret, it still renders and checks the cask, then skips publishing, with a notice that names the missing secret.
+When you publish a release on GitHub, the **Publish to Homebrew** workflow (`.github/workflows/publish-homebrew.yml`) updates the cask `snappy` in `farhadzaidi/homebrew-tap`. It calls [ship](https://github.com/farhadzaidi/ship)'s `publish-homebrew.yml`, which renders the cask from `packaging/homebrew/snappy.rb.template` and the release's `SHA256SUMS`, checks it with `brew style` and `brew audit`, and pushes it with the `PACKAGE_PUBLISHING_TOKEN` secret. Without the secret, it still renders and checks the cask, then skips publishing, with a notice that names the missing secret.
 
 ## The publishing token
 
@@ -28,10 +28,10 @@ When it expires, make a new one the same way and set the secret again.
 
 - **Publishing a release** runs it. Publishing a draft counts; creating a draft doesn't.
 - **Prereleases** are skipped: the cask only gets stable versions like `1.2.3`.
-- **By hand**, from the Actions tab (Publish packages → Run workflow) or the command line. It takes a tag and a dry-run switch, which is on unless you turn it off:
+- **By hand**, from the Actions tab (Publish to Homebrew → Run workflow) or the command line. It takes a tag and a dry-run switch, which is on unless you turn it off:
 
   ```sh
-  gh workflow run publish-packages.yml --repo farhadzaidi/snappy -f tag=v0.1.0 -f dry_run=true
+  gh workflow run publish-homebrew.yml --repo farhadzaidi/snappy -f tag=v0.1.0 -f dry_run=true
   ```
 
   A dry run renders the cask, checks it, and prints it in the log, but pushes nothing.
@@ -44,14 +44,16 @@ GitHub runs the workflow file as it is in the tagged commit, so a tag made befor
 
 ### Rendering locally
 
-The cask is made from its template in `packaging/homebrew/` by one script, which the workflow runs too:
+The cask is made from its template in `packaging/homebrew/` by ship's `render-template` script, which runs locally too, from a checkout of ship. `@VERSION@` becomes the version and `@SHA256_MACOS_DMG@` the disk image's checksum:
 
 ```sh
 gh release download v0.1.0 --repo farhadzaidi/snappy --pattern SHA256SUMS --dir target/release-files
-tools/release/render-packages.sh 0.1.0 target/release-files/SHA256SUMS target/packages
+TEMPLATE=packaging/homebrew/snappy.rb.template OUTPUT=target/packages/snappy.rb VERSION=0.1.0 \
+  SUMS=target/release-files/SHA256SUMS CHECKSUMS='SHA256_MACOS_DMG=Snappy-{version}-macos-universal.dmg' \
+  ../ship/actions/render-template/render.sh
 ```
 
-That writes `target/packages/homebrew/Casks/snappy.rb`.
+That writes `target/packages/snappy.rb`.
 
 ## Homebrew
 
