@@ -46,7 +46,7 @@ pub const APP_ID: &str = "io.github.farhadzaidi.Snappy.App";
 const DAEMON_ID: &str = "io.github.farhadzaidi.Snappy";
 
 /// What macOS and the app's web view keep for Snappy in `~/Library`, besides Snappy's own
-/// folders. Homebrew's cask trashes the same with `--zap`.
+/// folders.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn macos_library_entries() -> Vec<String> {
     vec![
@@ -185,17 +185,15 @@ mod tests {
     }
 
     #[test]
-    fn uninstalling_on_macos_deletes_what_homebrew_zaps() {
+    #[cfg(target_os = "macos")]
+    fn homebrew_zaps_only_the_settings_folder_uninstalling_keeps() {
         let cask = repository_file("packaging/homebrew/snappy.rb.template");
-        let zap = cask.split("zap trash:").nth(1).unwrap();
-        let mut zapped: Vec<&str> = zap
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("\"~/Library/")?.strip_suffix("\","))
-            .collect();
-        zapped.retain(|entry| !["Application Support/Snappy", "Logs/Snappy"].contains(entry));
-        zapped.sort_unstable();
-        let mut entries = macos_library_entries();
-        entries.sort_unstable();
-        assert_eq!(zapped, entries);
+        let zap = cask.split("\n  zap ").nth(1).unwrap();
+        // Where snappy_paths puts the settings when SNAPPY_HOME isn't set.
+        let project = directories::ProjectDirs::from("", "", "Snappy").unwrap();
+        let settings_dir = project.config_dir();
+        let home = directories::BaseDirs::new().unwrap().home_dir().to_path_buf();
+        let zapped = settings_dir.strip_prefix(&home).unwrap();
+        assert_eq!(zap, format!("trash: \"~/{}\"\nend\n", zapped.display()));
     }
 }

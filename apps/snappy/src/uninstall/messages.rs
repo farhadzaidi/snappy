@@ -44,6 +44,10 @@ pub fn deleted_besides_settings(path: &Path) -> String {
     format!("Deleted everything in {} but your settings.", path.display())
 }
 
+pub fn deleted_contents(path: &Path) -> String {
+    format!("Deleted everything in {}.", path.display())
+}
+
 pub fn not_deleted(path: &Path, error: &std::io::Error) -> String {
     format!("Couldn't delete {}: {error}.", path.display())
 }

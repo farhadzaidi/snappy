@@ -74,6 +74,11 @@ impl InstalledProgram for Installation {
         }
     }
 
+    /// The cask's uninstall runs Snappy's own, which `brew uninstall` shows.
+    fn removal_cleans_up(&self) -> bool {
+        matches!(self.kind, Kind::Homebrew { .. })
+    }
+
     fn remove(&self) -> Removal {
         match &self.kind {
             Kind::Homebrew { brew } => {

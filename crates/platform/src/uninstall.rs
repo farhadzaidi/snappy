@@ -34,6 +34,12 @@ pub trait InstalledProgram {
     /// Whether removing it needs an administrator's password, which the person is told
     /// before they agree.
     fn needs_admin(&self) -> bool;
+    /// Whether removing it runs `snappy uninstall --keep-program` while the person watches, as
+    /// Homebrew's cask does, so this run leaves quitting Snappy and removing its changes and
+    /// files to that one rather than doing it twice.
+    fn removal_cleans_up(&self) -> bool {
+        false
+    }
     /// Removes the program the way it was installed.
     fn remove(&self) -> Removal;
 }

@@ -22,7 +22,11 @@ fn the_setup_program_runs_snappys_uninstall_before_deleting_the_program() {
     let call = uninstall
         .find(&format!("ExecWait '\"$INSTDIR\\snappy.exe\" {}'", arguments()))
         .unwrap();
-    assert!(call < uninstall.find("Delete /REBOOTOK \"$INSTDIR\\snappy.exe\"").unwrap());
+    assert!(
+        call < uninstall
+            .find("Delete /REBOOTOK \"$INSTDIR\\snappy.exe\"")
+            .unwrap()
+    );
 }
 
 #[test]
@@ -36,4 +40,13 @@ fn the_windows_installer_package_runs_snappys_uninstall_only_when_uninstalling()
         "<Custom Action=\"UninstallSnappy\" After=\"InstallInitialize\"\n              \
          Condition=\"REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE\" />"
     ));
+}
+
+#[test]
+fn homebrew_runs_snappys_uninstall_from_the_app_only_under_brew_uninstall() {
+    let cask = repository_file("packaging/homebrew/snappy.rb.template");
+    let uninstall = cask.split("\n  uninstall early_script:").nth(1).unwrap();
+    assert!(uninstall.contains("*\"/brew.rb uninstall \"*)"));
+    assert!(uninstall.contains(&format!("exec \"$0\" {} ;;", arguments())));
+    assert!(uninstall.contains("\"#{appdir}/Snappy.app/Contents/MacOS/snappy\","));
 }

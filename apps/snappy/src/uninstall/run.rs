@@ -1,5 +1,6 @@
 //! The steps of `snappy uninstall`, in order, each said as it happens.
 
+use std::path::Path;
 use std::process::ExitCode;
 
 use snappy_engine::{Paths, windows_left_hidden, windows_may_be_hidden};
@@ -8,7 +9,7 @@ use snappy_platform::uninstall::{QuitRequest, Removal};
 use super::messages::{
     AS_ROOT, CLEANED_UP, NO_HOME, NO_TERMINAL, NOT_DONE, NOT_FOUND, NOT_RUNNING, NOT_SETTLED,
     NOTHING_CHANGED, QUIT, SETTLING, STILL_HIDDEN, STILL_RUNNING, UNINSTALLED, deleted,
-    deleted_besides_settings, kept_settings, not_deleted, question,
+    deleted_besides_settings, deleted_contents, kept_settings, not_deleted, question,
 };
 use super::prompt::{self, Answer};
 use super::{folders, system};
@@ -53,46 +54,37 @@ pub fn run(options: UninstallOptions) -> ExitCode {
         }
     }
 
-    match system::request_quit(&paths) {
-        QuitRequest::Quit => println!("{QUIT}"),
-        QuitRequest::NotRunning => {
-            println!("{NOT_RUNNING}");
-            if left_behind(&paths) {
-                settle(&paths);
-            }
-        }
-        QuitRequest::StillRunning => {
-            println!("{STILL_RUNNING}");
-            return ExitCode::FAILURE;
-        }
-    }
-    if windows_left_hidden(&paths) {
-        println!("{STILL_HIDDEN}");
-    }
-
-    let mut complete = true;
-    for removal in system::remove_additions() {
-        complete &= report(removal);
-    }
     let keep = (!options.delete_settings).then_some(paths.settings.as_path());
-    for target in paths::uninstall_targets(&paths) {
-        match folders::remove(&target, keep) {
-            Ok(true) if keep.is_some_and(|keep| keep.starts_with(&target)) => {
-                println!("{}", deleted_besides_settings(&target));
-            }
-            Ok(true) => println!("{}", deleted(&target)),
-            Ok(false) => {}
-            Err(error) => {
-                println!("{}", not_deleted(&target, &error));
-                complete = false;
-            }
-        }
-    }
     let removed_program = program.is_some();
-    if let Some(program) = program {
-        complete &= report(program.remove());
-    }
-    if keep.is_some() && paths.settings.exists() {
+    let handed_over = program
+        .as_ref()
+        .is_some_and(|program| program.removal_cleans_up());
+    let complete = match program {
+        // The program's removal runs this cleanup itself, keeping the settings, and says so.
+        // Settings to delete go first, so it doesn't say it kept them; the files after find
+        // anything that run couldn't delete.
+        Some(program) if handed_over => {
+            if keep.is_none() {
+                let _ = folders::remove(&paths.settings, None);
+            }
+            report(program.remove()) & remove_files(&paths, keep)
+        }
+        program => {
+            if !quit(&paths) {
+                return ExitCode::FAILURE;
+            }
+            let mut complete = true;
+            for removal in system::remove_additions() {
+                complete &= report(removal);
+            }
+            complete &= remove_files(&paths, keep);
+            if let Some(program) = program {
+                complete &= report(program.remove());
+            }
+            complete
+        }
+    };
+    if keep.is_some() && !handed_over && paths.settings.exists() {
         println!("{}", kept_settings(&paths.settings));
     }
 
@@ -102,6 +94,55 @@ pub fn run(options: UninstallOptions) -> ExitCode {
     }
     println!("{}", if removed_program { UNINSTALLED } else { CLEANED_UP });
     ExitCode::SUCCESS
+}
+
+/// Quits the running daemon, or settles what an earlier run left. False while it still runs.
+fn quit(paths: &Paths) -> bool {
+    match system::request_quit(paths) {
+        QuitRequest::Quit => println!("{QUIT}"),
+        QuitRequest::NotRunning => {
+            println!("{NOT_RUNNING}");
+            if left_behind(paths) {
+                settle(paths);
+            }
+        }
+        QuitRequest::StillRunning => {
+            println!("{STILL_RUNNING}");
+            return false;
+        }
+    }
+    if windows_left_hidden(paths) {
+        println!("{STILL_HIDDEN}");
+    }
+    true
+}
+
+/// Deletes Snappy's files and folders, all but `keep`. False when any is still there.
+fn remove_files(paths: &Paths, keep: Option<&Path>) -> bool {
+    let mut complete = true;
+    for target in paths::uninstall_targets(paths) {
+        match folders::remove(&target, keep) {
+            // Only what's in a folder that leads to the settings goes, even when they're gone.
+            Ok(true) if keep.is_some_and(|keep| keep.starts_with(&target)) => {
+                let kept = keep.is_some_and(Path::exists);
+                println!(
+                    "{}",
+                    if kept {
+                        deleted_besides_settings(&target)
+                    } else {
+                        deleted_contents(&target)
+                    }
+                );
+            }
+            Ok(true) => println!("{}", deleted(&target)),
+            Ok(false) => {}
+            Err(error) => {
+                println!("{}", not_deleted(&target, &error));
+                complete = false;
+            }
+        }
+    }
+    complete
 }
 
 /// Says how removing one thing went. False when it's still there.
