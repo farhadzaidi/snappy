@@ -99,8 +99,7 @@ fn the_shell_script_finds_snappy_by_the_names_the_packages_use() {
     assert!(script.contains("\ncask=snappy\n"));
     assert!(repository_file("packaging/homebrew/snappy.rb.template").contains("cask \"snappy\" do"));
     assert!(script.contains("\npackage=snappy-app\n"));
-    assert!(repository_file("packaging/linux/control").starts_with("Package: snappy-app\n"));
-    assert!(repository_file("packaging/linux/snappy-app.spec").contains("\nName:           snappy-app\n"));
+    assert!(repository_file("packaging/linux/nfpm.yaml").contains("\nname: snappy-app\n"));
 }
 
 #[test]

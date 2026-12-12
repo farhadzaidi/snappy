@@ -8,31 +8,34 @@
 #
 #   tools/install/test.sh
 #
-# The packages are made by tools/release/linux.sh, in a container, from stand-ins for the two
-# programs that note when they start and stop. The releases are folders laid out as GitHub's
-# are, which SNAPPY_RELEASES_URL points the script at. Output goes to target/live/install/.
+# The packages are made in a container with nfpm from packaging/linux/nfpm.yaml, as the release
+# workflow makes them, from stand-ins for the two programs that note when they start and stop.
+# The releases are folders laid out as GitHub's are, which SNAPPY_RELEASES_URL points the
+# script at. Output goes to target/live/install/.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tools/live/build/nfpm.sh
+source "$here/../live/build/nfpm.sh"
 root="$(cd "$here/../.." && pwd)"
 out="$root/target/live/install"
 rm -rf "$out/releases"
 mkdir -p "$out/releases"
+fetch_nfpm "$out/nfpm"
 
 old=0.0.9
 new="$(grep -m1 '^version' "$root/Cargo.toml" | cut -d'"' -f2)"
 
-# In a container, as root: packages each version with the release script, from a copy of the
-# repository at /work that carries that version, into a folder laid out as a GitHub release is.
+# In a container, as root: packages each version with nfpm (at /nfpm), from a copy of the
+# repository's packaging files, into a folder laid out as a GitHub release is. The tarball holds
+# the .deb's files under one folder, as the release workflow makes it.
 read -r -d '' make_releases <<'MAKE' || true
 set -euo pipefail
-apt-get update -qq && apt-get install -y -qq rpm >/dev/null
+export ARCH="$(dpkg --print-architecture)" MACHINE="$(uname -m)"
 for version in "$@"; do
     repo="/tmp/repo-$version"
-    mkdir -p "$repo/tools" "$repo/target/release"
+    mkdir -p "$repo/target/release"
     cp -a /work/LICENSE.md /work/packaging /work/assets "$repo/"
-    cp -a /work/tools/release "$repo/tools/"
-    sed "/^\[workspace.package\]/,/^\[/ s/^version = .*/version = \"$version\"/" /work/Cargo.toml >"$repo/Cargo.toml"
     # The daemon notes each start with its arguments, and each stop for a restart.
     cat >"$repo/target/release/snappy" <<DAEMON
 #!/bin/sh
@@ -43,10 +46,18 @@ while :; do sleep 0.1; done
 DAEMON
     printf '#!/bin/sh\n# Snappy %s\n' "$version" >"$repo/target/release/snappy-app"
     chmod 755 "$repo/target/release/snappy" "$repo/target/release/snappy-app"
-    "$repo/tools/release/linux.sh" --no-build >/dev/null
     release="/releases/download/v$version"
     mkdir -p "$release"
-    cp "$repo/dist/release/"* "$release/"
+    deb="$release/snappy-app_${version}_$ARCH.deb"
+    (cd "$repo" && export VERSION="$version" &&
+        /nfpm package --config packaging/linux/nfpm.yaml --packager deb --target "$deb" &&
+        /nfpm package --config packaging/linux/nfpm.yaml --packager rpm \
+            --target "$release/snappy-app-$version-1.$MACHINE.rpm") >/dev/null
+    top="snappy-app-$version-linux-$MACHINE"
+    mkdir -p "/tmp/tree-$version/$top"
+    dpkg-deb --extract "$deb" "/tmp/tree-$version/$top"
+    tar --create --gzip --file "$release/$top.tar.gz" --directory "/tmp/tree-$version" \
+        --sort=name --owner=0 --group=0 --numeric-owner "$top"
     # Every release holds the macOS package, whose name the script reads the version from.
     : >"$release/Snappy-$version-macos-universal.pkg"
     (cd "$release" && sha256sum -- * >SHA256SUMS)
@@ -55,8 +66,8 @@ chown -R "$(stat -c %u:%g /releases)" /releases
 MAKE
 
 echo "Making releases $old and ${new}…"
-docker run --rm --volume "$root:/work:ro" --volume "$out/releases:/releases" ubuntu:24.04 \
-    bash -c "$make_releases" _ "$old" "$new" >"$out/releases.log" 2>&1 ||
+docker run --rm --volume "$root:/work:ro" --volume "$out/nfpm:/nfpm:ro" --volume "$out/releases:/releases" \
+    ubuntu:24.04 bash -c "$make_releases" _ "$old" "$new" >"$out/releases.log" 2>&1 ||
     { echo "FAIL making the releases; see $out/releases.log"; exit 1; }
 
 # Inside each container, as root: a user who may use sudo, and stand-ins for the packages

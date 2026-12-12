@@ -12,6 +12,10 @@ fn repository_file(path: &str) -> String {
     std::fs::read_to_string(repository_path(path)).unwrap()
 }
 
+fn release_workflow() -> String {
+    repository_file(".github/workflows/release.yml")
+}
+
 /// The value of a `NAME = value` line of the generator, such as `(170, 165)`.
 fn generator_value(name: &str) -> String {
     let generator = repository_file("packaging/branding/generate.py");
@@ -58,19 +62,23 @@ fn the_installer_package_finds_its_pictures_and_text() {
 
 #[test]
 fn the_disk_image_finds_its_background() {
-    assert!(repository_file("tools/release/macos.sh").contains("\"$dmg_layout/background.tiff\""));
+    assert!(release_workflow().contains("\"background\": \"packaging/macos/dmg/background.tiff\""));
     assert!(repository_path("packaging/macos/dmg/background.tiff").is_file());
 }
 
+/// ship lays out the disk image's window from the release workflow's dmg field, sizing the
+/// window's content and centring each icon at the points given.
 #[test]
 fn the_disk_images_window_is_laid_out_as_its_background_is_drawn() {
-    let settings = repository_file("packaging/macos/dmg/settings.py");
-    let window = generator_value("DMG_WINDOW");
-    let (width, height) = window.trim_matches(['(', ')']).split_once(", ").unwrap();
-    assert!(settings.contains(&format!("({width}, {height} + 28))")));
-    assert!(settings.contains(&format!("app_name: {},", generator_value("DMG_APP"))));
-    assert!(settings.contains(&format!(
-        "\"Applications\": {},",
-        generator_value("DMG_APPLICATIONS")
+    let workflow = release_workflow();
+    let point = |name: &str| generator_value(name).trim_matches(['(', ')']).replace(", ", ",");
+    assert!(workflow.contains(&format!(
+        "\"window-size\": \"{}\"",
+        point("DMG_WINDOW").replace(',', "x")
+    )));
+    assert!(workflow.contains(&format!("\"app-position\": \"{}\"", point("DMG_APP"))));
+    assert!(workflow.contains(&format!(
+        "\"applications-position\": \"{}\"",
+        point("DMG_APPLICATIONS")
     )));
 }

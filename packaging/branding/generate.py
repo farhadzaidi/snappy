@@ -39,7 +39,7 @@ INK = "#0e1115"
 WHITE = "#ffffff"
 
 # The disk image's window in points, and the centres of the app and the Applications link in
-# it, which packaging/macos/dmg/settings.py repeats.
+# it, which the release workflow's dmg field repeats.
 DMG_WINDOW = (640, 360)
 DMG_APP = (170, 165)
 DMG_APPLICATIONS = (470, 165)

@@ -14,7 +14,7 @@ use crate::messages;
 
 /// Homebrew's name for Snappy's cask.
 pub const CASK: &str = "snappy";
-/// The receipt the .pkg installer leaves, as `tools/release/macos.sh` names it.
+/// The receipt the .pkg installer leaves, named by the pkg identifier in the release workflow.
 pub const RECEIPT: &str = "io.github.farhadzaidi.Snappy.pkg";
 /// Deletes the app, `$1`, as root.
 const REMOVE: &str = r#"rm -rf -- "$1""#;
@@ -211,8 +211,7 @@ mod tests {
             repository_file("packaging/homebrew/snappy.rb.template")
                 .starts_with(&format!("cask \"{CASK}\" do"))
         );
-        let build = repository_file("tools/release/macos.sh");
-        assert!(build.contains(&format!("\npackage_id={RECEIPT}\n")));
-        assert!(build.contains(r#"--identifier "$package_id""#));
+        let workflow = repository_file(".github/workflows/release.yml");
+        assert!(workflow.contains(&format!("\"identifier\": \"{RECEIPT}\"")));
     }
 }

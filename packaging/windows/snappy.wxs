@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Snappy's Windows Installer package, built by tools/release/windows.ps1 with WiX 5:
+  Snappy's Windows Installer package, built with WiX 5 by ship's package-msi (the release
+  workflow's msi field), which runs:
 
     wix build -arch <x64|arm64> -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext
       -d Version=<version> -d BinDir=<folder with snappy.exe and snappy-app.exe> -d Root=<repository>

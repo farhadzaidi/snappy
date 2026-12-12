@@ -40,7 +40,8 @@ fn the_shell_script_names_the_bundle_and_the_receipt() {
     );
     assert!(script.contains("\nreceipt=io.github.farhadzaidi.Snappy.pkg\n"));
     assert!(
-        repository_file("tools/release/macos.sh").contains("\npackage_id=io.github.farhadzaidi.Snappy.pkg\n")
+        repository_file(".github/workflows/release.yml")
+            .contains("\"identifier\": \"io.github.farhadzaidi.Snappy.pkg\"")
     );
 }
 

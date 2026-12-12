@@ -16,7 +16,7 @@ use crate::messages;
 pub const PACKAGE: &str = "snappy-app";
 /// Where the packages put Snappy; a package manager owns what's there.
 const PACKAGE_PREFIX: &str = "/usr";
-/// What the tarball holds under its `usr/`, as `tools/release/linux.sh` lays it out. A copy
+/// What the tarball holds under its `usr/`, the .deb's files from `packaging/linux/nfpm.yaml`. A copy
 /// is removed file by file, so nothing else in its folder goes.
 pub const TARBALL_FILES: [&str; 6] = [
     "bin/snappy",
@@ -200,25 +200,23 @@ mod tests {
 
     #[test]
     fn a_copy_is_exactly_what_the_tarball_holds() {
-        let staging = repository_file("tools/release/linux.sh");
-        let mut staged: Vec<&str> = staging
+        let config = repository_file("packaging/linux/nfpm.yaml");
+        // The packaged files' destinations; the .deb and the .rpm each carry the license.
+        let mut packaged: Vec<&str> = config
             .lines()
-            .filter_map(|line| line.split("\"$tree/usr/").nth(1)?.split('"').next())
+            .filter_map(|line| line.trim_start().strip_prefix("dst: /usr/"))
             .collect();
-        staged.sort_unstable();
+        packaged.sort_unstable();
+        packaged.dedup();
         let mut files = TARBALL_FILES.to_vec();
         files.sort_unstable();
-        assert_eq!(files, staged);
+        assert_eq!(files, packaged);
         assert!(TARBALL_FILES.iter().any(|file| file.starts_with(LICENSE_FOLDER)));
     }
 
     #[test]
     fn the_packages_are_named_as_they_are_built() {
-        assert!(repository_file("packaging/linux/control").starts_with(&format!("Package: {PACKAGE}\n")));
-        assert!(
-            repository_file("packaging/linux/snappy-app.spec")
-                .lines()
-                .any(|line| line.split_whitespace().eq(["Name:", PACKAGE]))
-        );
+        let config = repository_file("packaging/linux/nfpm.yaml");
+        assert!(config.lines().any(|line| line == format!("name: {PACKAGE}")));
     }
 }

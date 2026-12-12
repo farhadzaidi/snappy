@@ -31,7 +31,7 @@ for argument in "$@"; do
 done
 
 bundle_id=io.github.farhadzaidi.Snappy
-# The receipt the .pkg installer leaves, as tools/release/macos.sh names it.
+# The receipt the .pkg installer leaves, named by the pkg identifier in the release workflow.
 receipt=io.github.farhadzaidi.Snappy.pkg
 
 say() {

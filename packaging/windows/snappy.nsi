@@ -1,4 +1,5 @@
-; Snappy's setup program, built by tools/release/windows.ps1 with NSIS 3:
+; Snappy's setup program, built with NSIS 3 by ship's package-nsis (the release workflow's
+; nsis field), which runs:
 ;
 ;   makensis /DVERSION=<version> /DARCH=<x64|arm64> /DBINDIR=<folder with the programs>
 ;            /DROOT=<repository> /DOUTFILE=<setup.exe> packaging\windows\snappy.nsi

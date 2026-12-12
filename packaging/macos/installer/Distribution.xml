@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The installer for Snappy.app, filled in and built by tools/release/macos.sh. It installs
+    The installer for Snappy.app, filled in and built by ship's package-pkg (the release
+    workflow's pkg field), with the scripts and resources beside this file. It installs
     into /Applications only, runs natively on Apple silicon and Intel, and refuses older macOS
     than the app's LSMinimumSystemVersion.
 
@@ -30,5 +31,5 @@
     <choice id="@PACKAGE_ID@" visible="false">
         <pkg-ref id="@PACKAGE_ID@"/>
     </choice>
-    <pkg-ref id="@PACKAGE_ID@" version="@VERSION@" onConclusion="none">Snappy.pkg</pkg-ref>
+    <pkg-ref id="@PACKAGE_ID@" version="@VERSION@" onConclusion="none">@COMPONENT@</pkg-ref>
 </installer-gui-script>

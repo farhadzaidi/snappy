@@ -1,6 +1,6 @@
 # Releasing
 
-This page is for the maintainer cutting a release. It covers how a version of Snappy goes from `main` to a published GitHub release: setting the version, tagging, the workflow that builds every package, what each package is, and the secrets that let the macOS build be signed.
+This page is for the maintainer cutting a release. It covers how a version of Snappy goes from `main` to a published GitHub release: the workflow that sets the version and builds every package, what each package is, and the secrets that let the macOS build be signed.
 
 GitHub releases are the only place Snappy is published. After the release, [Package managers](package-managers.md) covers the Homebrew cask, which installs from it.
 
@@ -8,130 +8,80 @@ The download page at [farhadzaidi.github.io/snappy](https://farhadzaidi.github.i
 
 ## The short version
 
+Releases are run by hand, from `main`. Nobody bumps the version in a commit of their own: the release run does.
+
+1. Actions → **Release** → **Run workflow**. Pick the bump (`patch`, `minor`, `major`), or type an exact **version** such as `1.0.0`, which overrides the bump (use that for the first release). Leave **Dry run** ticked, run it, and check the artifacts.
+2. Run it again with **Dry run** unticked. Once every build passes, it commits "Release X.Y.Z" with the new version to `main`, tags it `vX.Y.Z`, and drafts a GitHub release with every package.
+3. Read the draft's generated notes, rewrite them as what changed for users, and press **Publish release**. Publishing starts the Homebrew update.
+
+The same from the command line:
+
 ```sh
-tools/release/bump.sh patch               # 0.1.0 → 0.1.1, set everywhere it's written
-tools/check.sh                            # the version tests are part of it
-git commit -am "Release 0.1.1"
-git tag -a v0.1.1 -m "Snappy 0.1.1"
-git push origin HEAD v0.1.1               # the tag starts the release workflow
+gh workflow run release.yml -R farhadzaidi/snappy -f version=1.0.0 -f dry-run=true    # the first release
+gh workflow run release.yml -R farhadzaidi/snappy -f bump=patch -f dry-run=true      # later ones
+gh workflow run release.yml -R farhadzaidi/snappy -f bump=patch -f dry-run=false     # for real
 ```
 
-Then wait for the **Release** workflow under the repository's Actions tab. It ends with a draft release holding every package. Read the generated notes, rewrite them as what changed for users, and press **Publish release**.
+## The version
 
-## Setting the version
+The version is written in several files, all listed under `version-files` in `.github/workflows/release.yml`: `Cargo.toml`'s `[workspace.package]` version (the source of truth) and the workspace crates in `Cargo.lock`, both property lists in `packaging/macos`, the GNOME extension's `version-name`, and the app's `package.json`. The release run checks they agree, sets the new version in all of them for the build, and commits them only once everything passed. Tests check they all match too: `the_bundles_carry_snappys_version` in `apps/snappy/tests/bundle.rs`, and tests in `crates/gnome` and `apps/app/src-tauri`.
 
-The version is written in several files, and `tools/release/bump.sh` sets it in all of them. Give it `patch`, `minor`, or `major` to go up one step, or a version such as `0.3.0`.
-
-It writes:
-
-- the workspace version in `Cargo.toml`, which every crate inherits, and the workspace crates' entries in `Cargo.lock`;
-- both version fields in both property lists in `packaging/macos`;
-- the version name in the GNOME extension's `metadata.json`;
-- the version in the app's `package.json`.
-
-Tests check that they all match: `the_bundles_carry_snappys_version` in `apps/snappy/tests/bundle.rs`, and tests in `crates/gnome` and `apps/app/src-tauri`.
-
-A few things it won't do:
-
-- **No pre-release versions** such as `0.2.0-rc.1`, because Windows Installer and macOS bundle versions can only be numbers. A leading `v` is fine.
-- **No going backwards.** The new version must be newer than the current one.
-- **No uncommitted changes.** It refuses to run on a dirty working tree, so `git checkout -- .` always undoes what it did.
-- **No committing, tagging, or pushing.** It prints those commands for you to run.
+Versions are plain `X.Y.Z`, with no pre-release suffix, because Windows Installer and macOS bundle versions can only be numbers. A tag that already exists is refused.
 
 ## What the workflow does
 
-The pipeline itself lives in [ship](https://github.com/farhadzaidi/ship), whose reusable workflows Snappy calls at `@v1`. Snappy keeps only short callers in `.github/workflows/` and its packaging scripts in `tools/release/`:
+The pipeline lives in [ship](https://github.com/farhadzaidi/ship), whose reusable workflows Snappy calls at `@v1`. Snappy keeps only short callers in `.github/workflows/`, the command that compiles each platform, and its own configuration in `packaging/`:
 
 | Caller | Calls | Runs |
 |---|---|---|
-| `release.yml` | ship's `release.yml` | On a `v` tag, or by hand as a dry run |
+| `release.yml` | ship's `release.yml` | By hand, as above |
 | `publish-homebrew.yml` | ship's `publish-homebrew.yml` | When a release is published, or by hand; see [Package managers](package-managers.md) |
 | `pages.yml` | ship's `pages.yml` | On a push to `main` that changes `site/`, or by hand |
 
 `ci.yml`, the checks on every push and pull request, is Snappy's own.
 
-The Release workflow's `build-matrix` names each build's machine, the tools ship installs for it (Rust targets, `wasm-bindgen-cli`, Node.js and pnpm, Python and dmgbuild, WiX with its Util and UI extensions, NSIS, the Linux libraries), and the `tools/release/` script that builds its packages. On a tag, it:
+The Release workflow's `build-matrix` names each build's machine, the tools ship installs (Rust targets, `wasm-bindgen-cli`, Node.js and pnpm, the Linux libraries), the build command, and what ship packages from it:
 
-1. checks that the tag matches the version in `Cargo.toml`;
-2. builds every package, each on its own kind of machine, and uploads them as artifacts named `packages-<system>`;
+| Packages | Runner | Built by | Packaged from |
+|---|---|---|---|
+| macOS, universal (Apple silicon and Intel) | `macos-15` | `tools/macos/bundle.sh --universal` | the `dmg` and `pkg` fields, `packaging/macos/` |
+| Windows x64 | `windows-latest` | `cargo build` | `packaging/windows/snappy.wxs` and `snappy.nsi` |
+| Windows Arm64 | `windows-11-arm` | `cargo build` | the same |
+| Linux x86_64 | `ubuntu-22.04`, whose older glibc lets the binaries run on more distributions | `cargo build` | `packaging/linux/nfpm.yaml` |
+| Linux aarch64 | `ubuntu-22.04-arm`, for the same reason | `cargo build` | the same |
+
+A run:
+
+1. works out the next version and checks the version files agree;
+2. builds every platform with the new version, each on its own machine, and packages it: on macOS ship signs the app, notarizes and staples it, then builds, signs, and notarizes the disk image and the installer package; on Windows the MSI and the setup program; on Linux the .deb, the .rpm, and the tarball;
 3. adds the install scripts from `tools/install/` and the uninstall scripts from `tools/uninstall/`, so `releases/latest/download/install.sh`, `install.ps1`, `uninstall.sh`, and `uninstall.ps1` are always the latest release's;
-4. checks that every expected file is there, and nothing else;
-5. writes `SHA256SUMS`;
-6. records where each file was built, as [build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations);
-7. creates a **draft** release, with notes generated from the merged pull requests.
+4. checks that every expected file is there, and nothing else, and writes `SHA256SUMS`;
+5. only then commits "Release X.Y.Z" and tags it, pushing both at once, records where each file was built as [build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations), and creates a **draft** release with notes generated from the merged pull requests.
 
-A real release fails unless both Developer ID certificates and the App Store Connect API key are set, so it can't go out unsigned. The machines are GitHub's:
-
-| Packages | Runner |
-|---|---|
-| macOS, universal (Apple silicon and Intel) | `macos-15` |
-| Windows x64 | `windows-latest` |
-| Windows Arm64 | `windows-11-arm` |
-| Linux x86_64 | `ubuntu-22.04`, whose older glibc lets the binaries run on more distributions |
-| Linux aarch64 | `ubuntu-22.04-arm`, for the same reason |
-
-### Building packages by hand
-
-The real work is in scripts under `tools/release/`, which you can run yourself on the matching system. Each writes to `dist/release/`.
-
-On Linux, for the machine's own architecture. It needs `dpkg-deb` and `rpmbuild` besides the tools in [CONTRIBUTING.md](../../CONTRIBUTING.md#setting-up):
-
-```sh
-tools/release/linux.sh
-```
-
-On Windows, for `x64` or `arm64`. It needs WiX 5 with its Util and UI extensions, and NSIS, and the script's header says how to install them:
-
-```powershell
-pwsh tools\release\windows.ps1 -Arch x64
-```
-
-On macOS. It needs [dmgbuild](https://github.com/dmgbuild/dmgbuild) 1.6.7 or newer on `PATH`, which lays out the disk image's window and needs Python 3.11 or newer; older versions write a background that current macOS doesn't show, so the script refuses them. It signs with identities already in your keychains, named in `SNAPPY_SIGN_IDENTITY` (Developer ID Application) and `SNAPPY_INSTALLER_IDENTITY` (Developer ID Installer), and notarizes when the three `APP_STORE_CONNECT_*` variables from [the signing secrets](#signing-the-macos-build) are set too. Without an identity, the app is signed ad hoc and the installer isn't signed:
-
-```sh
-pip install dmgbuild                      # once, into a Python 3.11 or newer
-tools/release/macos.sh
-```
+A real release fails unless both Developer ID certificates and the App Store Connect API key are set, so it can't go out unsigned.
 
 ### Dry runs
 
-To build everything without making a release, go to Actions → **Release** → **Run workflow**, leave **Dry run** ticked, and pick a branch. The packages and `SHA256SUMS` are left as the run's artifacts.
-
-Do a dry run before the first release from a new setup, and after changing anything under `tools/release/`, `packaging/`, or the workflows.
-
-A dry run on `main` also fills the build caches. A tag's run can read `main`'s caches but saves none of its own, since no later run could use them.
-
-Running the workflow by hand on a tag with **Dry run** unticked makes the release for that tag, just as pushing the tag does.
+A dry run does everything up to the commit, which it makes only inside the job: it pushes, tags, attests, and releases nothing, and leaves the packages and `SHA256SUMS` as the run's artifacts (`gh run download <run id> -R farhadzaidi/snappy`). Do one before every release, and after changing anything under `packaging/`, `tools/macos/bundle.sh`, or the workflows.
 
 ### When a job fails
 
-If a job fails, fix the cause and rerun the failed jobs from the run's page. A rerun that finds the draft release from last time replaces its files rather than making another.
-
-If the fix needs a new commit, delete the draft release and the tag, commit the fix, and tag again:
-
-```sh
-git push --delete origin v0.1.1
-git tag -d v0.1.1
-```
+A failed run changes nothing in the repository: fix the cause and run the release again. If only the last job failed after the push, rerun it from the run's page; it finds its own tag and carries on, and a draft release from an earlier attempt gets its files replaced.
 
 Never move a tag after its release has been published.
 
-## Patch releases and hotfixes
+## Hotfixes
 
-A patch release, such as 0.1.1 after 0.1.0, goes like any other: bump, tag, push.
-
-Sometimes `main` already holds work that isn't ready to ship. Then make the fix on a release branch, cut from the last tag:
+Sometimes `main` already holds work that isn't ready to ship. Then make the fix on a release branch, cut from the last tag, and run the Release workflow on that branch (`release/*` branches may release):
 
 ```sh
-git switch -c release/0.1 v0.1.0          # once per minor version; reuse it for 0.1.2
+git switch -c release/1.0 v1.0.0          # once per minor version; reuse it for 1.0.2
 git cherry-pick <the fix's commit>        # land the fix on main first, then bring it over
-tools/release/bump.sh patch
-git commit -am "Release 0.1.1"
-git tag -a v0.1.1 -m "Snappy 0.1.1"
-git push origin release/0.1 v0.1.1
+git push origin release/1.0
+gh workflow run release.yml -R farhadzaidi/snappy --ref release/1.0 -f bump=patch -f dry-run=false
 ```
 
-The workflow runs on the tag wherever it points. Keep `main`'s version ahead of the release branch's, so its next release is 0.2.0, or whatever `main` gets bumped to.
+Keep `main`'s version ahead of the release branch's, so its next release is a minor one.
 
 ## The packages
 
@@ -139,7 +89,7 @@ The workflow runs on the tag wherever it points. Keep `main`'s version ahead of 
 
 | File | What it is |
 |---|---|
-| `Snappy-{v}-macos-universal.dmg` | `Snappy.app`, built by `tools/macos/bundle.sh --universal`, with a link to Applications to drag it onto, in a window laid out by `packaging/macos/dmg/settings.py` |
+| `Snappy-{v}-macos-universal.dmg` | `Snappy.app`, built by `tools/macos/bundle.sh --universal`, with a link to Applications to drag it onto, in a window laid out by the release workflow's `dmg` field |
 | `Snappy-{v}-macos-universal.pkg` | The same `Snappy.app`, in an installer package that puts it in `/Applications`, from `packaging/macos/installer/` |
 | `Snappy-{v}-windows-x64.msi`, `Snappy-{v}-windows-arm64.msi` | Windows Installer packages, from `packaging/windows/snappy.wxs` (WiX 5) |
 | `Snappy-{v}-windows-x64-setup.exe`, `Snappy-{v}-windows-arm64-setup.exe` | Setup programs, from `packaging/windows/snappy.nsi` (NSIS 3) |
@@ -179,7 +129,7 @@ python3 packaging/branding/generate.py
 
 The package is called `snappy-app`, because the name `snappy` is taken by Google's compression library in Fedora, Debian, and Arch. The commands are still `snappy` and `snappy-app`, and Snappy calls itself Snappy everywhere.
 
-All three formats are made by `tools/release/linux.sh` from one tree of files, laid out as it lands under `/usr`:
+All three formats are made by ship's `package-linux` with [nfpm](https://nfpm.goreleaser.com), from `packaging/linux/nfpm.yaml`, and hold the same files, laid out as they land under `/usr`:
 
 ```
 usr/bin/snappy
@@ -190,15 +140,15 @@ usr/share/icons/hicolor/256x256/apps/io.github.farhadzaidi.Snappy.png
 usr/share/licenses/snappy-app/LICENSE.md
 ```
 
-- **The deb** is that tree plus the control file `packaging/linux/control`, packed by `dpkg-deb`. It depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
-- **The rpm** is built by `rpmbuild` from `packaging/linux/snappy-app.spec`, which copies the tree in and compiles nothing. It requires `webkit2gtk4.1` and `gtk3`, as Fedora names them, plus the shared libraries the binaries link, which `rpmbuild` finds itself.
+- **The deb** depends on `libwebkit2gtk-4.1-0` and `libgtk-3-0`.
+- **The rpm** requires `webkit2gtk4.1` and `gtk3`, as Fedora names them. nfpm adds no requirements of its own, so these two must bring every library the programs link.
 - **The tarball** holds the tree in a folder named `snappy-app-{v}-linux-<arch>/`. To use it without a package manager, copy its `usr/` into `~/.local/`.
 
 The desktop entry starts `snappy`, which opens Snappy's window. No package starts Snappy at login; that's Snappy's own **Open at login** setting.
 
 ### macOS
 
-The disk image holds `Snappy.app` and a link to `/Applications`. Both programs are universal binaries, joined with `lipo`. How they're signed depends on which [secrets](#signing-the-macos-build) are set, and the macOS job's summary says which:
+The disk image holds `Snappy.app` and a link to `/Applications`. Both programs are universal binaries, joined with `lipo` by `tools/macos/bundle.sh`, which signs the app ad hoc; ship signs it again. How they're signed depends on which [secrets](#signing-the-macos-build) are set, and the macOS job's summary says which:
 
 - **With the certificate and the API key**, the app is signed with the Developer ID Application identity, with the hardened runtime and a secure timestamp, then notarized and stapled. The disk image is then signed, notarized, and stapled too. It opens without a warning.
 - **With the certificate only**, it's signed but not notarized. Gatekeeper still blocks it.
@@ -214,7 +164,7 @@ The installer package holds the same app, stapled when it was notarized. It's th
 
 ## Signing the macOS build
 
-The macOS build signs and notarizes itself when these repository secrets exist. ship's release workflow takes them by the same names: it imports the certificates into a keychain of the build's own and passes the identities and the API key to `tools/release/macos.sh`, which notarizes the app before packaging it, then the disk image and the installer. Add each under the repository's **Settings → Secrets and variables → Actions → New repository secret**. All of them need a paid Apple Developer Program membership.
+The macOS build is signed and notarized when these repository secrets exist. ship's release workflow takes them by the same names: it imports the certificates into a keychain of the build's own, signs and notarizes the app before packaging it, then the disk image and the installer. Add each under the repository's **Settings → Secrets and variables → Actions → New repository secret**. All of them need a paid Apple Developer Program membership.
 
 | Secret | What it holds |
 |---|---|

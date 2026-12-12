@@ -7,17 +7,21 @@
 #
 #   tools/uninstall/test.sh
 #
-# The daemon is built in the live suites' build container. The packages hold it beside a
-# stand-in for the app, which the script never runs, and are installed without their
-# dependencies, which the script never needs. Output goes to target/live/uninstall/.
+# The daemon is built in the live suites' build container. The packages, made with nfpm from
+# packaging/linux/nfpm.yaml as the release workflow makes them, hold it beside a stand-in for
+# the app, which the script never runs, and are installed without their dependencies, which
+# the script never needs. The copies are the .deb's files. Output goes to target/live/uninstall/.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tools/live/build/build.sh
 source "$here/../live/build/build.sh"
+# shellcheck source=tools/live/build/nfpm.sh
+source "$here/../live/build/nfpm.sh"
 root="$(cd "$here/../.." && pwd)"
 out="$root/target/live/uninstall"
 mkdir -p "$out"
+fetch_nfpm "$out/nfpm"
 
 echo "Building the daemon…"
 build_in_container '
@@ -25,19 +29,23 @@ build_in_container '
     mkdir -p /work/target/live/uninstall/bin
     cp /target/debug/snappy /work/target/live/uninstall/bin/'
 
-# Inside each container, as root: lays out the packages' tree from the repository at /work,
-# adds a user who may use sudo, and runs the checks as that user.
+# Inside each container, as root: lays out the packaging files from the repository at /work
+# with the daemon and the stand-in where nfpm.yaml finds the programs, adds a user who may use
+# sudo, and runs the checks as that user. `package deb` or `package rpm` makes that package,
+# as /tmp/snappy-app.deb or .rpm.
 read -r -d '' prepare <<'PREPARE' || true
 set -euo pipefail
-tree=/tmp/tree/usr
-install -Dm755 /work/target/live/uninstall/bin/snappy "$tree/bin/snappy"
-printf '#!/bin/sh\nexit 1\n' >/tmp/stand-in
-install -Dm755 /tmp/stand-in "$tree/bin/snappy-app"
-install -Dm644 /work/packaging/linux/io.github.farhadzaidi.Snappy.desktop \
-    "$tree/share/applications/io.github.farhadzaidi.Snappy.desktop"
-install -Dm644 /work/assets/icon/snappy.svg "$tree/share/icons/hicolor/scalable/apps/io.github.farhadzaidi.Snappy.svg"
-install -Dm644 /work/assets/icon/snappy.png "$tree/share/icons/hicolor/256x256/apps/io.github.farhadzaidi.Snappy.png"
-install -Dm644 /work/LICENSE.md "$tree/share/licenses/snappy-app/LICENSE.md"
+pkg=/tmp/pkg
+mkdir -p "$pkg/target/release"
+cp -a /work/LICENSE.md /work/packaging /work/assets "$pkg/"
+install -m755 /work/target/live/uninstall/bin/snappy "$pkg/target/release/snappy"
+printf '#!/bin/sh\nexit 1\n' >"$pkg/target/release/snappy-app"
+chmod 755 "$pkg/target/release/snappy-app"
+package() {
+    (cd "$pkg" && VERSION="$version" ARCH="$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')" \
+        /work/target/live/uninstall/nfpm package --config packaging/linux/nfpm.yaml --packager "$1" \
+        --target "/tmp/snappy-app.$1" >/dev/null)
+}
 useradd --create-home person
 mkdir -p /etc/sudoers.d
 echo 'person ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/person
@@ -97,6 +105,7 @@ run() {
     for mode in keep delete; do
         echo "== $name, $mode settings, in $image"
         if docker run --rm --volume "$root:/work:ro" "$image" bash -c "
+            version=$version
             $prepare
             $install
             su person --shell /bin/bash --command $(printf %q "mode=$mode; installed() { $installed; }; $check")" \
@@ -114,26 +123,27 @@ status=0
 
 run deb ubuntu:24.04 "
     apt-get update -qq && apt-get install -y -qq sudo >/dev/null
-    mkdir -p /tmp/deb/DEBIAN && cp -a /tmp/tree/usr /tmp/deb/
-    sed -e 's/@VERSION@/$version/' -e \"s/@ARCH@/\$(dpkg --print-architecture)/\" -e 's/@INSTALLED_SIZE@/1/' /work/packaging/linux/control >/tmp/deb/DEBIAN/control
-    dpkg-deb --root-owner-group --build /tmp/deb /tmp/snappy-app.deb >/dev/null
+    package deb
     dpkg --force-depends -i /tmp/snappy-app.deb" \
     "dpkg-query -W snappy-app >/dev/null 2>&1 && [[ -e /usr/bin/snappy ]]"
 
 run rpm fedora:45 "
-    dnf install -y -q rpm-build sudo >/dev/null
-    rpmbuild -bb /work/packaging/linux/snappy-app.spec --define '_topdir /tmp/rpm' \
-        --define 'snappy_version $version' --define 'snappy_license MIT' --define 'snappy_tree /tmp/tree' >/dev/null
-    rpm -i --nodeps --nosignature /tmp/rpm/RPMS/*/snappy-app-*.rpm" \
+    dnf install -y -q sudo >/dev/null
+    package rpm
+    rpm -i --nodeps --nosignature /tmp/snappy-app.rpm" \
     "rpm -q snappy-app >/dev/null 2>&1"
 
 run home-copy ubuntu:24.04 "
     apt-get update -qq && apt-get install -y -qq sudo >/dev/null
-    mkdir -p /home/person/.local && cp -a /tmp/tree/usr/. /home/person/.local/ && chown -R person: /home/person/.local" \
+    package deb
+    mkdir -p /tmp/tree /home/person/.local && dpkg-deb --extract /tmp/snappy-app.deb /tmp/tree
+    cp -a /tmp/tree/usr/. /home/person/.local/ && chown -R person: /home/person/.local" \
     "[[ -e ~/.local/bin/snappy || -e ~/.local/share/applications/io.github.farhadzaidi.Snappy.desktop ]]"
 
 run system-copy ubuntu:24.04 "
     apt-get update -qq && apt-get install -y -qq sudo >/dev/null
+    package deb
+    mkdir -p /tmp/tree && dpkg-deb --extract /tmp/snappy-app.deb /tmp/tree
     cp -a /tmp/tree/usr/. /usr/local/" \
     "[[ -e /usr/local/bin/snappy || -e /usr/local/share/licenses/snappy-app ]]"
 
