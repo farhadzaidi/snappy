@@ -40,6 +40,9 @@ pub fn declined(code: i32) -> WindowError {
     ))
 }
 
+/// What macOS's password dialog says when `snappy uninstall` has no terminal for sudo to ask in.
+pub const ADMIN_PROMPT: &str = "Snappy needs an administrator's password to remove itself.";
+
 /// What `snappy uninstall` says about the program itself.
 pub const INSTALLED_WITH_HOMEBREW: &str = "Snappy was installed with Homebrew.";
 pub const REMOVED_WITH_HOMEBREW: &str = "Removed Snappy with Homebrew.";

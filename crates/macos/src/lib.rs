@@ -6,6 +6,7 @@
 //! AppKit work to the main thread.
 #![cfg(target_os = "macos")]
 
+mod admin;
 mod app;
 mod apps;
 mod ax;

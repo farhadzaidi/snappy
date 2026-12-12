@@ -1,7 +1,7 @@
 //! How the running copy of Snappy was installed on macOS, and removing it that way: with
 //! Homebrew, with the .pkg installer, or by dragging it from the disk image.
 
-use std::ffi::CString;
+use std::ffi::{CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -9,12 +9,17 @@ use std::process::{Command, Stdio};
 
 use snappy_platform::uninstall::{InstalledProgram, Removal};
 
+use crate::admin::run_as_admin;
 use crate::messages;
 
 /// Homebrew's name for Snappy's cask.
 pub const CASK: &str = "snappy";
 /// The receipt the .pkg installer leaves, as `tools/release/macos.sh` names it.
 pub const RECEIPT: &str = "io.github.farhadzaidi.Snappy.pkg";
+/// Deletes the app, `$1`, as root.
+const REMOVE: &str = r#"rm -rf -- "$1""#;
+/// Deletes the app, `$1`, and forgets the receipt, `$2`, as root, behind one password.
+const REMOVE_WITH_RECEIPT: &str = r#"rm -rf -- "$1" && pkgutil --forget "$2" >/dev/null"#;
 /// Where Homebrew lives on Apple silicon and on Intel, when it isn't on the `PATH`.
 const HOMEBREW_PREFIXES: [&str; 2] = ["/opt/homebrew", "/usr/local"];
 
@@ -29,7 +34,8 @@ enum Kind {
     },
     /// The .pkg installer, which leaves the app owned by root and a receipt.
     Installer,
-    /// Dragged from the disk image; deleting it needs sudo only where the person can't.
+    /// Dragged from the disk image; deleting it needs an administrator only where the person
+    /// can't.
     Copy {
         needs_admin: bool,
     },
@@ -84,13 +90,8 @@ impl InstalledProgram for Installation {
                 }
             }
             Kind::Installer => {
-                if sudo(&["rm", "-rf", "--"], &self.bundle)
-                    && succeeded(
-                        Command::new("sudo")
-                            .args(["pkgutil", "--forget", RECEIPT])
-                            .stdout(Stdio::null()),
-                    )
-                {
+                let bundle = self.bundle.as_os_str();
+                if run_as_admin(REMOVE_WITH_RECEIPT, &[bundle, OsStr::new(RECEIPT)]) {
                     Removal::Removed(messages::deleted_with_receipt(&self.bundle))
                 } else {
                     Removal::Failed(messages::not_deleted(&self.bundle))
@@ -98,7 +99,7 @@ impl InstalledProgram for Installation {
             }
             Kind::Copy { needs_admin } => {
                 let deleted = if *needs_admin {
-                    sudo(&["rm", "-rf", "--"], &self.bundle)
+                    run_as_admin(REMOVE, &[self.bundle.as_os_str()])
                 } else {
                     std::fs::remove_dir_all(&self.bundle).is_ok()
                 };
@@ -171,11 +172,6 @@ fn can_delete(bundle: &Path) -> bool {
         // SAFETY: the path is a valid C string for the duration of the call.
         .is_some_and(|folder| unsafe { libc::access(folder.as_ptr(), libc::W_OK) } == 0);
     owned && writable
-}
-
-/// Runs `command` on `path` with sudo, which asks for the password in the terminal.
-fn sudo(command: &[&str], path: &Path) -> bool {
-    succeeded(Command::new("sudo").args(command).arg(path))
 }
 
 fn succeeded(command: &mut Command) -> bool {

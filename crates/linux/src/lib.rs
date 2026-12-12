@@ -11,6 +11,7 @@
 #![cfg(target_os = "linux")]
 
 pub mod adapter;
+mod admin;
 pub mod app_icon;
 pub mod clients;
 pub mod dbus;

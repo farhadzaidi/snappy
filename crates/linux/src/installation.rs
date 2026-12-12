@@ -2,12 +2,14 @@
 //! or .rpm package, through the system's package manager, or a copy of the tarball's files,
 //! one by one.
 
+use std::ffi::OsStr;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use snappy_platform::uninstall::{InstalledProgram, Removal};
 
+use crate::admin::run_as_admin;
 use crate::messages;
 
 /// The packages' name, which `snappy` is taken by in several distributions.
@@ -26,6 +28,13 @@ pub const TARBALL_FILES: [&str; 6] = [
 ];
 /// The folder only the tarball's license is in.
 const LICENSE_FOLDER: &str = "share/licenses/snappy-app";
+
+/// Runs its arguments as a command, as root.
+const RUN_ARGUMENTS: &str = r#"exec "$@""#;
+/// As root, deletes the files after `$1`, then the folder `$1`, which stays when it holds
+/// anything else. Fails when any file is still there.
+const REMOVE_FILES: &str =
+    r#"folder=$1; shift; rm -f -- "$@"; status=$?; rmdir -- "$folder" 2>/dev/null; exit $status"#;
 
 pub struct Installation {
     kind: Kind,
@@ -92,7 +101,9 @@ impl InstalledProgram for Installation {
     fn remove(&self) -> Removal {
         match &self.kind {
             Kind::Deb | Kind::Rpm => {
-                if succeeded(Command::new("sudo").args(self.package_removal())) {
+                let removal = self.package_removal();
+                let arguments: Vec<&OsStr> = removal.iter().map(OsStr::new).collect();
+                if run_as_admin(RUN_ARGUMENTS, &arguments) {
                     Removal::Removed(messages::PACKAGE_REMOVED.to_owned())
                 } else {
                     Removal::Failed(messages::package_not_removed(PACKAGE))
@@ -110,7 +121,7 @@ impl InstalledProgram for Installation {
 }
 
 impl Installation {
-    /// The package manager's command that removes the package, to run with sudo.
+    /// The package manager's command that removes the package, to run as root.
     fn package_removal(&self) -> Vec<&'static str> {
         match self.kind {
             Kind::Deb if on_path("apt-get") => vec!["apt-get", "remove", "-y", PACKAGE],
@@ -123,28 +134,24 @@ impl Installation {
 }
 
 fn remove_copy(prefix: &Path, needs_admin: bool) -> bool {
-    let mut removed = true;
-    for file in TARBALL_FILES.iter().map(|file| prefix.join(file)) {
-        if !file.exists() {
-            continue;
-        }
-        removed &= if needs_admin {
-            succeeded(Command::new("sudo").args(["rm", "-f", "--"]).arg(&file))
-        } else {
-            std::fs::remove_file(&file).is_ok()
-        };
-    }
-    // Left in place when it holds anything else.
+    let files: Vec<PathBuf> = TARBALL_FILES
+        .iter()
+        .map(|file| prefix.join(file))
+        .filter(|file| file.exists())
+        .collect();
     let licenses = prefix.join(LICENSE_FOLDER);
     if needs_admin {
-        let _ = Command::new("sudo")
-            .args(["rmdir", "--"])
-            .arg(&licenses)
-            .stderr(Stdio::null())
-            .status();
-    } else {
-        let _ = std::fs::remove_dir(&licenses);
+        let arguments: Vec<&OsStr> = std::iter::once(licenses.as_os_str())
+            .chain(files.iter().map(|file| file.as_os_str()))
+            .collect();
+        return run_as_admin(REMOVE_FILES, &arguments);
     }
+    let mut removed = true;
+    for file in &files {
+        removed &= std::fs::remove_file(file).is_ok();
+    }
+    // Left in place when it holds anything else.
+    let _ = std::fs::remove_dir(&licenses);
     removed
 }
 
@@ -165,7 +172,7 @@ fn rpm_installed() -> bool {
     )
 }
 
-fn on_path(program: &str) -> bool {
+pub(crate) fn on_path(program: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|folder| folder.join(program).is_file()))
 }

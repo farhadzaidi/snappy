@@ -37,3 +37,23 @@ pub trait InstalledProgram {
     /// Removes the program the way it was installed.
     fn remove(&self) -> Removal;
 }
+
+/// Whether sudo can take care of a removal that needs an administrator: there's a terminal for
+/// it to ask for the password in, or it needs none. Run from Snappy's window, with no terminal,
+/// the adapters ask through the system's own password dialog instead.
+#[cfg(unix)]
+pub fn sudo_can_ask() -> bool {
+    use std::process::{Command, Stdio};
+    std::fs::File::open(TERMINAL).is_ok()
+        || Command::new("sudo")
+            .args(["-n", "true"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+}
+
+/// The terminal a program was run from, when it was run from one.
+#[cfg(unix)]
+const TERMINAL: &str = "/dev/tty";
