@@ -20,15 +20,19 @@ fn main() -> ExitCode {
     let request = match arguments::parse(std::env::args_os().skip(1)) {
         Ok(request) => request,
         Err(error) => {
-            attach_to_terminal();
+            attach_to_terminal(false);
             eprintln!("snappy: {error}");
             return ExitCode::from(USAGE_ERROR);
         }
     };
     match request {
         Request::Uninstall(options) => {
-            attach_to_terminal();
-            uninstall::run(options)
+            let own_window = attach_to_terminal(!options.yes);
+            let status = uninstall::run(options);
+            if own_window {
+                uninstall::wait_to_close();
+            }
+            status
         }
         Request::Run { background } => run(background),
     }
@@ -53,14 +57,19 @@ fn run(background: bool) -> ExitCode {
     }
 }
 
-/// What the daemon prints for a command reaches the terminal it was run from.
+/// What the daemon prints for a command reaches the terminal it was run from. Run from none, as
+/// Settings > Apps runs `snappy uninstall`, a command that `asks` first opens a console window
+/// of its own to ask in. True when it did, so the window stays until the person has read it.
 #[cfg(windows)]
-fn attach_to_terminal() {
-    snappy_windows::attach_to_parent_console();
+fn attach_to_terminal(asks: bool) -> bool {
+    !snappy_windows::attach_to_parent_console() && asks && snappy_windows::open_console()
 }
 
+/// Elsewhere the daemon inherits the terminal it was run from.
 #[cfg(not(windows))]
-fn attach_to_terminal() {}
+fn attach_to_terminal(_asks: bool) -> bool {
+    false
+}
 
 #[cfg(target_os = "macos")]
 mod platform {

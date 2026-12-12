@@ -4,6 +4,8 @@
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 
+use super::messages::CLOSE_WINDOW;
+
 /// The terminal, to read the answer from.
 #[cfg(windows)]
 const TERMINAL: &str = "CONIN$";
@@ -33,6 +35,17 @@ pub fn ask(question: &str) -> Answer {
         }
         Ok(_) => read(&answer),
     }
+}
+
+/// Keeps a console window opened for `snappy uninstall` on screen until the person presses
+/// Enter, so what it said doesn't vanish with it.
+pub fn wait_to_close() {
+    let Ok(terminal) = File::open(TERMINAL) else {
+        return;
+    };
+    print!("{CLOSE_WINDOW}");
+    let _ = std::io::stdout().flush();
+    let _ = BufReader::new(terminal).read_line(&mut String::new());
 }
 
 fn read(answer: &str) -> Answer {

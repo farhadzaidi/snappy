@@ -14,4 +14,5 @@ mod prompt;
 mod run;
 mod system;
 
+pub use prompt::wait_to_close;
 pub use run::run;

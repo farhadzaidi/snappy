@@ -20,6 +20,7 @@ pub const STILL_HIDDEN: &str = "Some windows Snappy hid couldn't be brought back
 pub const UNINSTALLED: &str = "Snappy is uninstalled.";
 pub const CLEANED_UP: &str = "Removed Snappy's changes and files.";
 pub const NOT_DONE: &str = "Some of Snappy's changes or files are still there.";
+pub const CLOSE_WINDOW: &str = "Press Enter to close this window.";
 
 /// The one question asked before anything changes.
 pub fn question(options: UninstallOptions, needs_admin: bool) -> String {
