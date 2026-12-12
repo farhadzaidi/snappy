@@ -66,6 +66,12 @@ Snappy arranges your windows into zones. Pick a layout for each display, then dr
 
 ### macOS
 
+**With the install script**
+
+```sh
+curl -fsSL https://github.com/farhadzaidi/snappy/releases/latest/download/install.sh | sh
+```
+
 **With [Homebrew](https://brew.sh)**
 
 ```sh
@@ -81,6 +87,14 @@ brew install --cask farhadzaidi/tap/snappy
 
 ### Windows
 
+**With the install script**
+
+```powershell
+irm https://github.com/farhadzaidi/snappy/releases/latest/download/install.ps1 | iex
+```
+
+**Or download it**
+
 1. Get `Snappy-<version>-windows-x64.msi` or `Snappy-<version>-windows-x64-setup.exe` from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest). On an Arm PC, get the `arm64` one.
 2. Run it. It isn't signed yet, so SmartScreen may warn you: choose **More info**, then **Run anyway**.
 
@@ -91,6 +105,12 @@ brew install --cask farhadzaidi/tap/snappy
 - Snappy needs Ubuntu 22.04 or newer, or glibc 2.35 or later on other distributions.
 - Works on X11 desktops, and on Wayland with GNOME 46–49 or KDE Plasma 6.8.
 - Get the file for your system from the [latest release](https://github.com/farhadzaidi/snappy/releases/latest). On an Arm PC, get the one with `arm64` or `aarch64` in its name.
+
+**With the install script**
+
+```sh
+curl -fsSL https://github.com/farhadzaidi/snappy/releases/latest/download/install.sh | sh
+```
 
 **Debian or Ubuntu**
 
