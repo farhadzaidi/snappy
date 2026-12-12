@@ -28,6 +28,10 @@ pub const SWAP_UNIDENTIFIED: &str = "The window in that zone couldn't be identif
 pub const LOGIN_ITEM_REMOVED: &str = "Turned off Open at login.";
 pub const LOGIN_ITEM_NOT_REMOVED: &str =
     "Snappy couldn't turn off Open at login. Turn it off in System Settings > General > Login Items.";
+/// What `snappy uninstall` says about the Accessibility list.
+pub const ACCESSIBILITY_RESET: &str = "Took Snappy off the Accessibility list.";
+pub const ACCESSIBILITY_NOT_RESET: &str = "Snappy couldn't take itself off the Accessibility list. \
+     Remove it in System Settings > Privacy & Security > Accessibility.";
 
 /// An app rejected a position or size write.
 pub fn declined(code: i32) -> WindowError {
@@ -41,8 +45,6 @@ pub const INSTALLED_WITH_HOMEBREW: &str = "Snappy was installed with Homebrew.";
 pub const REMOVED_WITH_HOMEBREW: &str = "Removed Snappy with Homebrew.";
 pub const HOMEBREW_FAILED: &str =
     "Homebrew couldn't remove Snappy. Run brew uninstall --cask snappy to try again.";
-pub const ACCESSIBILITY_STILL_LISTED: &str =
-    "Remove Snappy from System Settings > Privacy & Security > Accessibility if it's still listed.";
 
 pub fn installed_with_pkg(bundle: &std::path::Path) -> String {
     format!(

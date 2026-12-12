@@ -1,11 +1,20 @@
 //! What `snappy uninstall` removes on macOS once the daemon is gone: the login item, which
-//! only a program inside the app can unregister. Quitting already gave Caps Lock back.
+//! only a program inside the app can unregister, and Snappy's entry in the Accessibility list,
+//! which outlives the app. Quitting already gave Caps Lock back.
+
+use std::process::{Command, Stdio};
 
 use snappy_platform::RecoveryKey;
 use snappy_platform::uninstall::Removal;
 
-use crate::messages::{LOGIN_ITEM_NOT_REMOVED, LOGIN_ITEM_REMOVED};
+use crate::instance::DAEMON_BUNDLE_ID;
+use crate::messages::{
+    ACCESSIBILITY_NOT_RESET, ACCESSIBILITY_RESET, LOGIN_ITEM_NOT_REMOVED, LOGIN_ITEM_REMOVED,
+};
 use crate::{apps, login_item};
+
+/// The system's tool for clearing privacy grants.
+const TCCUTIL: &str = "/usr/bin/tccutil";
 
 pub fn remove_login_item() -> Removal {
     if !login_item::is_enabled() {
@@ -17,6 +26,22 @@ pub fn remove_login_item() -> Removal {
             eprintln!("snappy: can't unregister the login item: {error}");
             Removal::Failed(LOGIN_ITEM_NOT_REMOVED.to_owned())
         }
+    }
+}
+
+/// Takes Snappy off the Accessibility list. macOS finds the entry by the app's bundle, so this
+/// runs while the app is still there, before any installer removes it.
+pub fn remove_accessibility() -> Removal {
+    let reset = Command::new(TCCUTIL)
+        .args(["reset", "Accessibility", DAEMON_BUNDLE_ID])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if reset {
+        Removal::Removed(ACCESSIBILITY_RESET.to_owned())
+    } else {
+        Removal::Failed(ACCESSIBILITY_NOT_RESET.to_owned())
     }
 }
 

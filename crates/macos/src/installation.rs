@@ -1,6 +1,5 @@
 //! How the running copy of Snappy was installed on macOS, and removing it that way: with
-//! Homebrew, with the .pkg installer, or by dragging it from the disk image. Removing it also
-//! takes Snappy off the Accessibility list, which outlives the app.
+//! Homebrew, with the .pkg installer, or by dragging it from the disk image.
 
 use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
@@ -10,7 +9,6 @@ use std::process::{Command, Stdio};
 
 use snappy_platform::uninstall::{InstalledProgram, Removal};
 
-use crate::instance::DAEMON_BUNDLE_ID;
 use crate::messages;
 
 /// Homebrew's name for Snappy's cask.
@@ -77,14 +75,7 @@ impl InstalledProgram for Installation {
     }
 
     fn remove(&self) -> Removal {
-        // macOS finds the entry by the app's bundle, so this goes before the app does.
-        let accessibility_reset = succeeded(
-            Command::new("/usr/bin/tccutil")
-                .args(["reset", "Accessibility", DAEMON_BUNDLE_ID])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null()),
-        );
-        let mut removal = match &self.kind {
+        match &self.kind {
             Kind::Homebrew { brew } => {
                 if succeeded(Command::new(brew).args(["uninstall", "--cask", CASK])) {
                     Removal::Removed(messages::REMOVED_WITH_HOMEBREW.to_owned())
@@ -117,12 +108,7 @@ impl InstalledProgram for Installation {
                     Removal::Failed(messages::not_deleted(&self.bundle))
                 }
             }
-        };
-        if !accessibility_reset && let Removal::Removed(message) = &mut removal {
-            message.push(' ');
-            message.push_str(messages::ACCESSIBILITY_STILL_LISTED);
         }
-        removal
     }
 }
 

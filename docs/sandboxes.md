@@ -129,7 +129,7 @@ Its Provisioning UDID, from `system_profiler SPHardwareDataType` inside it, is `
 tools/live/macos/live.sh
 ```
 
-**How it works.** The script starts the VM if it isn't running, copies in the signed build, the runner, and the fixture, grants Accessibility to that exact build, and runs the scenarios. Turning System Integrity Protection off is what lets the script grant Accessibility. The VM runs headless, so nothing appears on your screen.
+**How it works.** The script starts the VM if it isn't running, copies in the signed build, the runner, and the fixture, grants Accessibility to that exact build, and runs the scenarios. Turning System Integrity Protection off is what lets the script grant Accessibility. Uninstalling takes Snappy off the Accessibility list, so the uninstalling scenarios run last, each on its own after granting Accessibility again. The VM runs headless, so nothing appears on your screen.
 
 One scenario leaves a window on a second desktop. The runner adds the desktop, goes between desktops, and removes the desktop again by pressing Mission Control's own buttons through Accessibility (`crates/live/src/desktop/mission_control.rs`), since the VM keeps Mission Control's Control-arrow shortcuts off for Snappy's defaults.
 

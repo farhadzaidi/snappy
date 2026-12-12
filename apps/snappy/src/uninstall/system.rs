@@ -50,7 +50,10 @@ pub fn request_quit(paths: &Paths) -> QuitRequest {
 
 #[cfg(target_os = "macos")]
 pub fn remove_additions() -> Vec<Removal> {
-    vec![snappy_macos::uninstall::remove_login_item()]
+    vec![
+        snappy_macos::uninstall::remove_login_item(),
+        snappy_macos::uninstall::remove_accessibility(),
+    ]
 }
 
 #[cfg(target_os = "macos")]
