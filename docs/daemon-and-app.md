@@ -153,6 +153,12 @@ A crash leaves things as stopping for a restart does. [Restarts](features.md#aft
 
 On Windows a running program can't delete itself, so the removal waits until `snappy uninstall` has exited: a hidden PowerShell waits for its process, then runs the uninstaller. Both installers then take Snappy off Settings → Apps.
 
+### When an installer removes Snappy
+
+Uninstalling through the installer, rather than with `snappy uninstall`, runs the same code: each installer runs `snappy uninstall --keep-program --yes` first, then removes the program itself, so none of them quits Snappy or removes anything of Snappy's on its own. The settings stay. `--keep-program` matters there: without it `snappy uninstall` would hand the program back to the installer running it.
+
+- **The setup program and the `.msi` (Windows)**, from Settings → Apps or winget. The `.msi` skips it when an upgrade removes the old package, which stops Snappy for a restart instead. When `snappy uninstall` started the uninstaller, it has already done all of this, so the uninstaller's run finds nothing left to do.
+
 It says what it did, one line at a time, and exits with status 1 if anything is left or the person said no. On Windows the daemon has no console of its own, so it attaches to the terminal it was run from.
 
 ### Swapping in your own build

@@ -19,8 +19,6 @@ SetCompressor /SOLID lzma
 !define PUBLISHER "Syed F Zaidi"
 !define HOMEPAGE "https://github.com/farhadzaidi/snappy"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Snappy"
-; Snappy's "Open at login": the value Snappy under this key.
-!define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
 ; The class of the running daemon's hidden window.
 !define DAEMON_WINDOW_CLASS "Snappy.Daemon"
 ; The named event that stops the running daemon for a restart, leaving hidden windows hidden.
@@ -57,8 +55,9 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 !insertmacro MUI_LANGUAGE "English"
 
 ; Quits a running Snappy the way its menu's Quit does, which brings every hidden workspace
-; window back on screen, and waits up to 30 seconds for it to finish. The daemon's hidden
-; window takes a close request as Quit; the window goes away when the daemon exits.
+; window back on screen, and waits up to 30 seconds for it to finish: for a Snappy that
+; doesn't stop for a restart. The daemon's hidden window takes a close request as Quit; the
+; window goes away when the daemon exits.
 !macro QuitSnappy
     FindWindow $0 "${DAEMON_WINDOW_CLASS}"
     ${If} $0 <> 0
@@ -130,16 +129,14 @@ Section "Snappy"
     ${EndIf}
 SectionEnd
 
+; Snappy's own uninstall quits Snappy, so hidden windows come back, and removes what it
+; added and its files, keeping the settings. This uninstaller then removes the program.
+; --keep-program matters: without it snappy uninstall would hand the program back to this
+; uninstaller.
 Section "Uninstall"
-    !insertmacro QuitSnappy
-
-    ; Remove "Open at login" only when it starts this copy of Snappy.
-    ReadRegStr $0 HKCU "${RUN_KEY}" "Snappy"
-    StrCpy $1 '"$INSTDIR\snappy.exe"'
-    StrLen $2 $1
-    StrCpy $3 $0 $2
-    ${If} $3 == $1
-        DeleteRegValue HKCU "${RUN_KEY}" "Snappy"
+    ${If} ${FileExists} "$INSTDIR\snappy.exe"
+        DetailPrint "Removing Snappy's changes and files..."
+        ExecWait '"$INSTDIR\snappy.exe" uninstall --keep-program --yes'
     ${EndIf}
 
     Delete "$SMPROGRAMS\Snappy.lnk"
