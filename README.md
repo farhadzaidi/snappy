@@ -60,11 +60,7 @@ Snappy arranges your windows into zones. Pick a layout for each display, then dr
 |---|---|
 | macOS 14 or later | Apple silicon and Intel |
 | Windows 11 | x64 and Arm64 |
-| Linux on X11 | GNOME on Xorg, KDE Plasma on X11, Xfce, Cinnamon, and other EWMH window managers |
-| Linux, GNOME on Wayland | GNOME 46 to 49 |
-| Linux, KDE Plasma on Wayland | Plasma 6.8 |
-
-Other Wayland desktops aren't supported yet.
+| Linux | x64 and Arm64<br>X11: GNOME, KDE Plasma, Xfce, Cinnamon, and other EWMH window managers<br>Wayland: GNOME 46 to 49, KDE Plasma 6.8 |
 
 ---
 
