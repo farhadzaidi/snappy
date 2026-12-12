@@ -300,10 +300,66 @@ fn background_permission_checks_never_open_system_settings() {
 
         command(&engine, Command::OpenPermissionSettings);
         assert_eq!(
-            engine.with_platform(|p| p.settings_page_opens),
-            1,
-            "only when asked"
+            engine.with_platform(|p| (p.access_requests, p.settings_page_opens)),
+            (1, 1),
+            "only when asked, listing Snappy there first"
         );
+    });
+}
+
+#[test]
+fn the_open_window_watches_for_a_grant_with_snapping_off() {
+    scenario(|| async {
+        let engine = started("window-watches", without_permission());
+        command(&engine, Command::SetSnapping { enabled: false });
+        assert!(
+            !engine.with_platform(|p| p.waiting_for_grant),
+            "nothing polls while idle"
+        );
+
+        engine.handle(Input::AppStarted { pid: 4242 });
+        assert!(engine.with_platform(|p| p.waiting_for_grant));
+        engine.with_platform(|p| p.granted = true);
+        event(&engine, PlatformEvent::PermissionChanged);
+        assert!(app_state(&engine).snapping.permission_granted);
+        assert!(
+            !engine.with_platform(|p| p.waiting_for_grant),
+            "the grant ends the watch"
+        );
+        assert!(!engine.is_live(), "snapping stays off as chosen");
+
+        engine.with_platform(|p| p.granted = false);
+        event(&engine, PlatformEvent::PermissionChanged);
+        assert!(engine.with_platform(|p| p.waiting_for_grant));
+        engine.handle(Input::AppExited);
+        assert!(
+            !engine.with_platform(|p| p.waiting_for_grant),
+            "closing the window ends the watch"
+        );
+    });
+}
+
+#[test]
+fn a_grant_given_while_nothing_watched_shows_when_the_window_opens() {
+    scenario(|| async {
+        let engine = started("window-rechecks", without_permission());
+        command(&engine, Command::SetSnapping { enabled: false });
+        engine.with_platform(|p| p.granted = true);
+
+        let state = app_state(&engine);
+        assert!(state.snapping.permission_granted);
+        assert!(!engine.with_platform(|p| p.waiting_for_grant));
+    });
+}
+
+#[test]
+fn a_grant_noticed_when_the_window_opens_starts_snapping() {
+    scenario(|| async {
+        let engine = started("window-starts", without_permission());
+        engine.with_platform(|p| p.granted = true);
+        assert!(!engine.is_live());
+        engine.handle(Input::AppStarted { pid: 4242 });
+        assert!(engine.is_live());
     });
 }
 

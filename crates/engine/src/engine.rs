@@ -80,12 +80,21 @@ impl<P: Platform + 'static> Engine<P> {
             Input::AppStarted { pid } => {
                 let mut core = self.shared.core.borrow_mut();
                 core.app_pid = Some(pid);
+                // The window shows whether Snappy has the permission, so it's read afresh,
+                // then watched for as long as the window is open.
+                if core.permission_changed() {
+                    core.refresh_live(true);
+                    workspaces::configure(&mut core);
+                } else {
+                    core.watch_permission();
+                }
                 core.publish_state();
             }
             Input::AppExited => {
                 let mut core = self.shared.core.borrow_mut();
                 core.app_pid = None;
                 core.set_preview(None);
+                core.watch_permission();
             }
         }
     }

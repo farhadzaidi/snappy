@@ -15,13 +15,26 @@ impl<P: Platform> EngineState<P> {
         self.permission_granted
     }
 
+    /// Whether the platform's permission differs from what was last read, as when it was
+    /// granted while nothing watched for it.
+    pub fn permission_changed(&mut self) -> bool {
+        let granted = !self.capabilities.needs_permission || self.platform.is_granted();
+        granted != self.permission_granted
+    }
+
+    /// Watch for a grant while one is awaited: snapping is on, or the app's window is open
+    /// and shows that the permission is missing. Nothing polls otherwise.
+    pub fn watch_permission(&mut self) {
+        let awaited = self.settings.snapping.enabled || self.app_pid.is_some();
+        self.platform.watch(!self.permission_granted && awaited);
+    }
+
     /// Recompute whether live control runs, and reconfigure what depends on it.
     pub fn refresh_live(&mut self, announce: bool) {
         self.permission_granted = !self.capabilities.needs_permission || self.platform.is_granted();
         let should_run =
             self.settings.snapping.enabled && self.permission_granted && self.live_control.is_available();
-        let waiting = self.settings.snapping.enabled && !self.permission_granted;
-        self.platform.watch(waiting);
+        self.watch_permission();
 
         if should_run != self.live {
             self.live = should_run;
