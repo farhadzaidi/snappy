@@ -46,7 +46,7 @@ Two workflows in `.github/workflows/` do the work.
 
 1. checks that the tag matches the version in `Cargo.toml`;
 2. runs `build.yml` to build every package;
-3. adds the uninstall scripts from `tools/uninstall/`, so `releases/latest/download/uninstall.sh` and `uninstall.ps1` are always the latest release's;
+3. adds the install scripts from `tools/install/` and the uninstall scripts from `tools/uninstall/`, so `releases/latest/download/install.sh`, `install.ps1`, `uninstall.sh`, and `uninstall.ps1` are always the latest release's;
 4. checks that every expected file is there, and nothing else;
 5. writes `SHA256SUMS`;
 6. records where each file was built, as [build provenance](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations);
@@ -128,7 +128,7 @@ The workflow runs on the tag wherever it points. Keep `main`'s version ahead of 
 
 ## The packages
 
-`{v}` is the version without the `v`. These names are fixed, because the package manager workflow finds files by them.
+`{v}` is the version without the `v`. These names are fixed, because the Homebrew cask and the install scripts find files by them.
 
 | File | What it is |
 |---|---|
@@ -139,6 +139,7 @@ The workflow runs on the tag wherever it points. Keep `main`'s version ahead of 
 | `snappy-app_{v}_amd64.deb`, `snappy-app_{v}_arm64.deb` | Debian and Ubuntu packages |
 | `snappy-app-{v}-1.x86_64.rpm`, `snappy-app-{v}-1.aarch64.rpm` | Fedora, openSUSE, and other RPM-based distributions |
 | `snappy-app-{v}-linux-x86_64.tar.gz`, `snappy-app-{v}-linux-aarch64.tar.gz` | The same files as the Linux packages, for anywhere else |
+| `install.sh`, `install.ps1` | The install scripts from `tools/install/`, which the README runs from the latest release. They find the latest version from the name of its `.pkg` in `SHA256SUMS`, then download the file for the computer they run on |
 | `uninstall.sh`, `uninstall.ps1` | The uninstall scripts from `tools/uninstall/`, which the README runs from the latest release |
 | `SHA256SUMS` | The SHA-256 of every file above |
 

@@ -26,6 +26,7 @@ Most tests need nothing but `cargo test` and run on any machine. `tools/check.sh
 | Adapter integration tests | `crates/x11/tests/x11/`, `crates/gnome/tests/gnome/`, `crates/kwin/tests/kwin/`, `crates/windows/tests/windows.rs` | the adapter's sandbox |
 | The live suite | `crates/live` | each desktop's sandbox |
 | `snappy uninstall` and the uninstall script against each kind of Linux install | `tools/uninstall/test.sh` | throwaway Docker containers |
+| The install script against each kind of Linux install | `tools/install/test.sh` | throwaway Docker containers |
 | App unit tests (Vitest) | `*.test.ts` files beside the code in `apps/app/ui/src` | Node |
 | App end-to-end tests (Playwright) | `apps/app/ui/e2e/` | Chromium and WebKit |
 
@@ -72,9 +73,11 @@ The fake bus gets its own home folder and in-memory settings, so nothing reaches
 
 ## The daemon's own checks
 
-`apps/snappy/tests/` checks the daemon as a whole. `privacy.rs` fails the build if the daemon links a network client. `bundle.rs` checks what the macOS app declares and which system services the daemon calls. `uninstall_scripts.rs` checks that the uninstall scripts pass on the daemon's own options and name what the daemon calls itself. What each adapter's `installation` module looks for, such as the tarball's files, the packages' names, and the installers' publisher, is checked against the packaging in that module's tests.
+`apps/snappy/tests/` checks the daemon as a whole. `privacy.rs` fails the build if the daemon links a network client. `bundle.rs` checks what the macOS app declares and which system services the daemon calls. `uninstall_scripts.rs` checks that the uninstall scripts pass on the daemon's own options and name what the daemon calls itself, and `install_scripts.rs` that the install scripts download the files every release holds, find Snappy by the names its packages use, and refuse the systems the README doesn't support. What each adapter's `installation` module looks for, such as the tarball's files, the packages' names, and the installers' publisher, is checked against the packaging in that module's tests.
 
 `snappy uninstall --keep-program` is run for real by the live suite's last two scenarios: one with Snappy running and one after a crash, each with a window hidden in another workspace that has to come back. On GNOME they remove the extension, so `tools/live/gnome/suite.sh` runs the others first with `--skip uninstalling`, then each of these after installing the extension and logging in again. On macOS they take Snappy off the Accessibility list, so `tools/live/macos/live.sh` does the same, granting Accessibility again before each. `tools/uninstall/test.sh` runs `uninstall.sh`, and through it `snappy uninstall`, in throwaway containers against a `.deb`, an `.rpm`, and copies of the tarball in `~/.local` and `/usr/local`, with the settings kept and deleted. Removing the program on macOS and Windows is checked by hand in their VMs.
+
+`tools/install/test.sh` runs `install.sh` in throwaway containers, from two local releases laid out as GitHub's are, whose packages `tools/release/linux.sh` makes from stand-ins for Snappy's programs. For the `.deb`, the `.rpm`, and the tarball, it installs the older release, updates to the newer one with Snappy running, which has to stop for a restart and start again, and then finds Snappy up to date. It also checks the refusals: running as root, an old glibc, a download that doesn't match `SHA256SUMS`, and a format other than the installed one. `install.sh` on macOS and `install.ps1` are checked by hand in their VMs.
 
 ## The app's tests
 
