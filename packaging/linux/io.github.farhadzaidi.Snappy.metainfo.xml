@@ -6,7 +6,7 @@
 <component type="desktop-application">
   <id>io.github.farhadzaidi.Snappy</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>FSL-1.1-ALv2</project_license>
+  <project_license>GPL-3.0-or-later</project_license>
 
   <name>Snappy</name>
   <summary>Arrange windows into zones</summary>

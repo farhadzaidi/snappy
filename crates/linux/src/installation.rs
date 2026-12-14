@@ -18,17 +18,18 @@ pub const PACKAGE: &str = "snappy-app";
 const PACKAGE_PREFIX: &str = "/usr";
 /// What the tarball holds under its `usr/`, the .deb's files from `packaging/linux/nfpm.yaml`. A copy
 /// is removed file by file, so nothing else in its folder goes.
-pub const TARBALL_FILES: [&str; 8] = [
+pub const TARBALL_FILES: [&str; 9] = [
     "bin/snappy",
     "bin/snappy-app",
     "share/applications/io.github.farhadzaidi.Snappy.desktop",
     "share/metainfo/io.github.farhadzaidi.Snappy.metainfo.xml",
     "share/icons/hicolor/scalable/apps/io.github.farhadzaidi.Snappy.svg",
     "share/icons/hicolor/256x256/apps/io.github.farhadzaidi.Snappy.png",
-    "share/licenses/snappy-app/LICENSE.md",
+    "share/licenses/snappy-app/LICENSE",
+    "share/licenses/snappy-app/NOTICE",
     "share/licenses/snappy-app/THIRD-PARTY-NOTICES.md",
 ];
-/// The folder only the tarball's license and notices are in.
+/// The folder only the tarball's license, its additional terms, and the notices are in.
 const LICENSE_FOLDER: &str = "share/licenses/snappy-app";
 
 /// Runs its arguments as a command, as root.
@@ -218,7 +219,7 @@ mod tests {
     #[test]
     fn a_copy_is_exactly_what_the_tarball_holds() {
         let config = repository_file("packaging/linux/nfpm.yaml");
-        // The packaged files' destinations; the .deb and the .rpm each carry the license and notices.
+        // The packaged files' destinations; the .deb and the .rpm each carry the license files.
         let mut packaged: Vec<&str> = config
             .lines()
             .filter_map(|line| line.trim_start().strip_prefix("dst: /usr/"))

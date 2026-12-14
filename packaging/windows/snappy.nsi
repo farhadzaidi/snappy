@@ -274,6 +274,8 @@ Section "Snappy"
     SetOutPath "$INSTDIR"
     File "${BINDIR}\snappy.exe"
     File "${BINDIR}\snappy-app.exe"
+    File "${ROOT}\LICENSE"
+    File "${ROOT}\NOTICE"
     File "${ROOT}\THIRD-PARTY-NOTICES.md"
     WriteUninstaller "$INSTDIR\uninstall.exe"
 
@@ -314,6 +316,8 @@ Section "Uninstall"
     Call un.RemoveFromPath
     Delete /REBOOTOK "$INSTDIR\snappy.exe"
     Delete /REBOOTOK "$INSTDIR\snappy-app.exe"
+    Delete "$INSTDIR\LICENSE"
+    Delete "$INSTDIR\NOTICE"
     Delete "$INSTDIR\THIRD-PARTY-NOTICES.md"
     Delete "$INSTDIR\uninstall.exe"
     ; A folder that's this process's current folder can't be deleted.

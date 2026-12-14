@@ -161,7 +161,8 @@ usr/share/applications/io.github.farhadzaidi.Snappy.desktop
 usr/share/metainfo/io.github.farhadzaidi.Snappy.metainfo.xml
 usr/share/icons/hicolor/scalable/apps/io.github.farhadzaidi.Snappy.svg
 usr/share/icons/hicolor/256x256/apps/io.github.farhadzaidi.Snappy.png
-usr/share/licenses/snappy-app/LICENSE.md
+usr/share/licenses/snappy-app/LICENSE
+usr/share/licenses/snappy-app/NOTICE
 usr/share/licenses/snappy-app/THIRD-PARTY-NOTICES.md
 ```
 

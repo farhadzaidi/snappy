@@ -1,6 +1,6 @@
 #!/bin/bash
 # Writes THIRD-PARTY-NOTICES.md: the license of every Rust crate and JavaScript package
-# Snappy's programs contain, which every package and installer carries beside LICENSE.md.
+# Snappy's programs contain, which every package and installer carries beside LICENSE.
 #
 #   tools/notices.sh           write it
 #   tools/notices.sh --check   fail when the file isn't what the lockfiles give (CI runs this)

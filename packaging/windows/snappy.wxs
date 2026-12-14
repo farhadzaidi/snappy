@@ -171,6 +171,8 @@
     <Component Id="Programs" Directory="INSTALLFOLDER" Guid="C38BA52E-B70A-4B86-9402-9B3B6748E305">
       <File Id="SnappyExe" Source="$(var.BinDir)\snappy.exe" KeyPath="no" />
       <File Id="SnappyAppExe" Source="$(var.BinDir)\snappy-app.exe" KeyPath="no" />
+      <File Id="License" Source="$(var.Root)\LICENSE" KeyPath="no" />
+      <File Id="AdditionalTerms" Source="$(var.Root)\NOTICE" KeyPath="no" />
       <File Id="Notices" Source="$(var.Root)\THIRD-PARTY-NOTICES.md" KeyPath="no" />
       <RegistryValue Root="HKCU" Key="Software\Snappy" Name="InstalledPrograms" Type="integer" Value="1"
                      KeyPath="yes" />

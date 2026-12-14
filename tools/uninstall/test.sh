@@ -42,7 +42,7 @@ read -r -d '' prepare <<'PREPARE' || true
 set -euo pipefail
 pkg=/tmp/pkg
 mkdir -p "$pkg/target/release"
-cp -a /work/LICENSE.md /work/THIRD-PARTY-NOTICES.md /work/packaging /work/assets "$pkg/"
+cp -a /work/LICENSE /work/NOTICE /work/THIRD-PARTY-NOTICES.md /work/packaging /work/assets "$pkg/"
 install -m755 /work/target/live/uninstall/bin/snappy "$pkg/target/release/snappy"
 printf '#!/bin/sh\nexit 1\n' >"$pkg/target/release/snappy-app"
 chmod 755 "$pkg/target/release/snappy-app"

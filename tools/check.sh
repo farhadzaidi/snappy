@@ -16,16 +16,10 @@ for file in crates/kwin/script/*.js; do
     sed -E 's/^\.(import|pragma) .*//' "$file" | node --check || { echo "in $file" >&2; exit 1; }
 done
 # What software centers show for Snappy on Linux. appstreamcli is Linux's own tool; elsewhere
-# the check says it skipped. Older releases of it, such as Ubuntu 24.04's, predate the
-# FSL-1.1-ALv2 license ID in their SPDX list and call it unknown; any other error or warning
-# fails the check.
+# the check says it skipped.
 metainfo=packaging/linux/io.github.farhadzaidi.Snappy.metainfo.xml
 if command -v appstreamcli >/dev/null; then
-    if ! said="$(appstreamcli validate --no-net "$metainfo" 2>&1)" &&
-        grep -E '^[EW]: ' <<<"$said" | grep -vq 'spdx-license-unknown FSL-1.1-ALv2$'; then
-        echo "$said" >&2
-        exit 1
-    fi
+    appstreamcli validate --no-net "$metainfo"
 else
     echo "Skipped checking $metainfo: appstreamcli isn't installed."
 fi

@@ -84,6 +84,13 @@ fn snappy_says_who_made_it_and_what_kind_of_app_it_is() {
 }
 
 #[test]
+fn snappy_carries_its_license_and_the_notices() {
+    assert!(
+        bundle_script().contains(r#"cp LICENSE NOTICE THIRD-PARTY-NOTICES.md "$app/Contents/Resources/""#)
+    );
+}
+
+#[test]
 fn snappy_and_its_app_are_both_called_snappy() {
     for plist in ["Snappy.plist", "SnappyApp.plist"] {
         let plist_text = bundle_file(plist);

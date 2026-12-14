@@ -43,7 +43,7 @@ export ARCH="$(dpkg --print-architecture)" MACHINE="$(uname -m)"
 for version in "$@"; do
     repo="/tmp/repo-$version"
     mkdir -p "$repo/target/release"
-    cp -a /work/LICENSE.md /work/THIRD-PARTY-NOTICES.md /work/packaging /work/assets "$repo/"
+    cp -a /work/LICENSE /work/NOTICE /work/THIRD-PARTY-NOTICES.md /work/packaging /work/assets "$repo/"
     # The daemon notes each start with its arguments, and each stop for a restart.
     cat >"$repo/target/release/snappy" <<DAEMON
 #!/bin/sh

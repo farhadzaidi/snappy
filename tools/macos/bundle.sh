@@ -41,7 +41,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/
     "$helper/Contents/MacOS" "$helper/Contents/Resources"
 cp "$packaging/Snappy.plist" "$app/Contents/Info.plist"
 cp assets/icon/snappy.icns "$app/Contents/Resources/Snappy.icns"
-cp THIRD-PARTY-NOTICES.md "$app/Contents/Resources/"
+cp LICENSE NOTICE THIRD-PARTY-NOTICES.md "$app/Contents/Resources/"
 cp "$packaging/io.github.farhadzaidi.Snappy.Agent.plist" "$app/Contents/Library/LaunchAgents/"
 cp "$binaries/snappy" "$app/Contents/MacOS/snappy"
 cp "$packaging/SnappyApp.plist" "$helper/Contents/Info.plist"

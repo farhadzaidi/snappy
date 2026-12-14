@@ -9,7 +9,7 @@
 </p>
 <p>
   <a href="https://github.com/farhadzaidi/snappy/releases/latest"><img src="https://img.shields.io/github/v/release/farhadzaidi/snappy" alt="Latest release"></a>
-  <a href="LICENSE.md"><img src="https://img.shields.io/badge/license-FSL--1.1--ALv2-blue" alt="License: FSL-1.1-ALv2"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue" alt="License: GPL-3.0-or-later"></a>
 </p>
 <p><img src="assets/screenshots/snapping.webp" alt="Three overlapping windows, a code editor, a terminal, and a second editor, each dragged with Shift held into a zone of the Main + stack layout"></p>
 </div>
@@ -188,10 +188,10 @@ Snappy collects nothing and never uses the network. [PRIVACY.md](PRIVACY.md) lis
 
 ## License
 
-Snappy's source is public under the [Functional Source License, Version 1.1, ALv2 Future License](LICENSE.md) (FSL-1.1-ALv2).
+Snappy is free software under the [GNU General Public License, version 3 or later](LICENSE) (GPL-3.0-or-later), from version 1.1.0 on. Version 1.0.0 was released under the Functional Source License (FSL-1.1-ALv2), whose terms still apply to that release.
 
-- **You can** read it, build it, change it, and share it, for any purpose but one.
-- **You can't** offer it in a commercial product or service that competes with Snappy.
-- **Two years after each release**, that release's code is also available under the Apache License 2.0.
+- **You can** use, study, change, and share Snappy, for any purpose.
+- **What you share stays free.** Copies and changed versions you give to others go under the same license, with their source.
+- **Forks are welcome, under another name.** A changed version keeps the credit "Snappy, by Syed F Zaidi", but doesn't call itself Snappy or use its logo. [NOTICE](NOTICE) has these terms in full.
 
 Snappy includes open-source libraries under their own licenses, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

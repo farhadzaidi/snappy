@@ -36,10 +36,21 @@ const INSTALL_FOLDER: &str = r"Programs\Snappy";
 /// How long the removal waits for Snappy's window to close. The window that runs the uninstall
 /// closes once it succeeds, and any other closes with the daemon.
 const APP_CLOSE_WAIT: Duration = Duration::from_secs(30);
+/// Snappy's license, beside the programs.
+const LICENSE: &str = "LICENSE";
+/// The terms Snappy adds to its license.
+const ADDITIONAL_TERMS: &str = "NOTICE";
 /// The licenses of what Snappy contains, beside the programs.
 const NOTICES: &str = "THIRD-PARTY-NOTICES.md";
 /// Everything the setup program puts in its folder.
-const SETUP_FILES: [&str; 4] = [DAEMON_PROGRAM, APP_PROGRAM, NOTICES, UNINSTALLER];
+const SETUP_FILES: [&str; 6] = [
+    DAEMON_PROGRAM,
+    APP_PROGRAM,
+    LICENSE,
+    ADDITIONAL_TERMS,
+    NOTICES,
+    UNINSTALLER,
+];
 
 pub struct Installation {
     folder: PathBuf,
@@ -436,5 +447,19 @@ mod tests {
         assert!(package.contains(&format!("Manufacturer=\"{PUBLISHER}\"")));
         assert!(package.contains("<Directory Id=\"LocalProgramsFolder\" Name=\"Programs\">"));
         assert!(package.contains("<Directory Id=\"INSTALLFOLDER\" Name=\"Snappy\" />"));
+    }
+
+    #[test]
+    fn both_installers_put_the_license_files_beside_the_programs() {
+        let setup = repository_file("packaging/windows/snappy.nsi");
+        let package = repository_file("packaging/windows/snappy.wxs");
+        for file in [LICENSE, ADDITIONAL_TERMS, NOTICES] {
+            assert!(setup.contains(&format!("File \"${{ROOT}}\\{file}\"")), "{file}");
+            assert!(setup.contains(&format!("Delete \"$INSTDIR\\{file}\"")), "{file}");
+            assert!(
+                package.contains(&format!("Source=\"$(var.Root)\\{file}\"")),
+                "{file}"
+            );
+        }
     }
 }
