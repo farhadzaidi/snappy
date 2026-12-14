@@ -261,7 +261,7 @@ Anyone can check a file they downloaded against the release:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS     # on macOS: shasum -a 256 --check --ignore-missing SHA256SUMS
-gh attestation verify snappy-app_0.1.1_amd64.deb --repo farhadzaidi/snappy
+gh attestation verify snappy-app_1.0.0_amd64.deb --repo farhadzaidi/snappy --signer-repo farhadzaidi/ship
 ```
 
-The second command shows the file was built by this repository's release workflow, from the tagged commit.
+The second command shows the file was built for this repository by ship's release workflow, from the tagged commit. ship's workflow signs it, so `--signer-repo` names ship.
