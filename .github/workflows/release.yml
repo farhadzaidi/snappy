@@ -1,0 +1,179 @@
+# Releases Snappy: run it from the Actions tab with a bump (or an exact version) and dry run
+# ticked to build and package everything with the next version without changing the
+# repository; unticked, once every build passes it commits "Release X.Y.Z" with the version
+# files, tags vX.Y.Z, and drafts a GitHub release with every package, SHA256SUMS, and build
+# provenance. Publishing the draft is left to a person. Either way, install-test.yml then
+# installs the macOS and Windows packages on real machines and uninstalls them again.
+#
+# The pipeline is ship's (github.com/farhadzaidi/ship): it installs each build's tools, sets
+# the version, signs and notarizes on macOS, and builds every package from Snappy's config in
+# packaging/. docs/releasing/README.md describes the whole process.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump
+        type: choice
+        options: [patch, minor, major, none]
+        default: patch
+      version:
+        description: Exact version, such as 1.0.0 (overrides the bump)
+        type: string
+        default: ""
+      dry-run:
+        description: Dry run (build and package, release nothing)
+        type: boolean
+        default: true
+      replace:
+        description: Re-release a version that's already tagged (only while nobody uses it)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: farhadzaidi/ship/.github/workflows/release.yml@1a7614e7292c58fa4de65a5dbe69bc14f0db1184 # v1
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    # Only the secrets ship's release workflow declares, rather than every secret the
+    # repository holds. RELEASE_TOKEN is optional: without it, the workflow's own token pushes.
+    secrets:
+      RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+      MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_INSTALLER_CERTIFICATE_P12: ${{ secrets.MACOS_INSTALLER_CERTIFICATE_P12 }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
+    with:
+      app-name: Snappy
+      bump: ${{ inputs.bump }}
+      version: ${{ inputs.version }}
+      dry-run: ${{ inputs.dry-run }}
+      replace: ${{ inputs.replace }}
+      # Hotfixes release from a branch cut from the last tag.
+      release-branches: |
+        release/*
+      # Cargo.toml's [workspace.package] version is the source of truth; the tests check the
+      # rest match too.
+      version-files: |
+        Cargo.toml
+        Cargo.lock
+        packaging/macos/Snappy.plist
+        packaging/macos/SnappyApp.plist
+        crates/gnome/extension/metadata.json json:version-name
+        apps/app/ui/package.json
+      # A real release must be signed with both Developer ID identities and notarized.
+      macos-require: application,installer,notarization
+      # Ubuntu 22.04's older glibc lets the Linux programs run on more distributions.
+      # bundle.sh signs ad hoc ("-"); ship signs the app again with the Developer ID identity.
+      build-matrix: |
+        [
+          {"name": "macos", "runner": "macos-15", "timeout": 120,
+           "rust-targets": ["wasm32-unknown-unknown", "aarch64-apple-darwin", "x86_64-apple-darwin"],
+           "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
+           "node": "22", "pnpm": true, "node-dir": "apps/app/ui",
+           "env": {"SNAPPY_SIGN_IDENTITY": "-"},
+           "build": "tools/macos/bundle.sh --universal",
+           "app": "dist/Snappy.app", "architectures": ["arm64", "x86_64"],
+           "dmg": {"output": "Snappy-{version}-macos-universal.dmg", "volume-name": "Snappy",
+                   "background": "packaging/macos/dmg/background.tiff", "icon": "assets/icon/snappy.icns",
+                   "window-size": "640x360", "icon-size": 128, "text-size": 13,
+                   "app-position": "170,165", "applications-position": "470,165"},
+           "pkg": {"output": "Snappy-{version}-macos-universal.pkg", "identifier": "io.github.farhadzaidi.Snappy.pkg",
+                   "distribution": "packaging/macos/installer/Distribution.xml",
+                   "component-plist": "packaging/macos/installer/component.plist",
+                   "scripts": "packaging/macos/installer/scripts",
+                   "resources": "packaging/macos/installer/resources"}},
+          {"name": "windows-x64", "runner": "windows-latest", "shell": "pwsh",
+           "rust-targets": ["wasm32-unknown-unknown", "x86_64-pc-windows-msvc"],
+           "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
+           "node": "22", "pnpm": true, "node-dir": "apps/app/ui",
+           "build": "pnpm -C apps/app/ui build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; cargo build --release --locked --target x86_64-pc-windows-msvc -p snappy -p snappy-app",
+           "msi": {"source": "packaging/windows/snappy.wxs", "output": "Snappy-{version}-windows-{arch}.msi",
+                   "extensions": ["WixToolset.Util.wixext", "WixToolset.UI.wixext"],
+                   "defines": {"BinDir": "${GITHUB_WORKSPACE}\\target\\x86_64-pc-windows-msvc\\release",
+                               "Root": "${GITHUB_WORKSPACE}",
+                               "StopForRestart": "powershell-encoded:packaging/windows/stop-for-restart.ps1",
+                               "StartAfterRestart": "powershell-encoded:packaging/windows/start-after-restart.ps1"}},
+           "nsis": {"script": "packaging/windows/snappy.nsi", "output": "Snappy-{version}-windows-{arch}-setup.exe",
+                    "defines": {"BINDIR": "${GITHUB_WORKSPACE}\\target\\x86_64-pc-windows-msvc\\release",
+                                "ROOT": "${GITHUB_WORKSPACE}"}},
+           "summary": "The MSI and the setup program are unsigned, so SmartScreen warns on first run."},
+          {"name": "windows-arm64", "runner": "windows-11-arm", "shell": "pwsh",
+           "rust-targets": ["wasm32-unknown-unknown", "aarch64-pc-windows-msvc"],
+           "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
+           "node": "22", "pnpm": true, "node-dir": "apps/app/ui",
+           "build": "pnpm -C apps/app/ui build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; cargo build --release --locked --target aarch64-pc-windows-msvc -p snappy -p snappy-app",
+           "msi": {"source": "packaging/windows/snappy.wxs", "output": "Snappy-{version}-windows-{arch}.msi",
+                   "extensions": ["WixToolset.Util.wixext", "WixToolset.UI.wixext"],
+                   "defines": {"BinDir": "${GITHUB_WORKSPACE}\\target\\aarch64-pc-windows-msvc\\release",
+                               "Root": "${GITHUB_WORKSPACE}",
+                               "StopForRestart": "powershell-encoded:packaging/windows/stop-for-restart.ps1",
+                               "StartAfterRestart": "powershell-encoded:packaging/windows/start-after-restart.ps1"}},
+           "nsis": {"script": "packaging/windows/snappy.nsi", "output": "Snappy-{version}-windows-{arch}-setup.exe",
+                    "defines": {"BINDIR": "${GITHUB_WORKSPACE}\\target\\aarch64-pc-windows-msvc\\release",
+                                "ROOT": "${GITHUB_WORKSPACE}"}},
+           "summary": "The MSI and the setup program are unsigned, so SmartScreen warns on first run."},
+          {"name": "linux-x86_64", "runner": "ubuntu-22.04",
+           "rust-targets": ["wasm32-unknown-unknown"],
+           "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
+           "node": "22", "pnpm": true, "node-dir": "apps/app/ui",
+           "apt-packages": ["build-essential", "pkg-config", "libwebkit2gtk-4.1-dev", "libgtk-3-dev",
+                            "librsvg2-dev", "libayatana-appindicator3-dev", "libxdo-dev", "libssl-dev"],
+           "build": "pnpm -C apps/app/ui build && cargo build --release --locked -p snappy -p snappy-app",
+           "linux": {"config": "packaging/linux/nfpm.yaml"}},
+          {"name": "linux-aarch64", "runner": "ubuntu-22.04-arm",
+           "rust-targets": ["wasm32-unknown-unknown"],
+           "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
+           "node": "22", "pnpm": true, "node-dir": "apps/app/ui",
+           "apt-packages": ["build-essential", "pkg-config", "libwebkit2gtk-4.1-dev", "libgtk-3-dev",
+                            "librsvg2-dev", "libayatana-appindicator3-dev", "libxdo-dev", "libssl-dev"],
+           "build": "pnpm -C apps/app/ui build && cargo build --release --locked -p snappy -p snappy-app",
+           "linux": {"config": "packaging/linux/nfpm.yaml"}}
+        ]
+      # The README's commands fetch these from the latest release.
+      extra-files: |
+        tools/install/install.sh
+        tools/install/install.ps1
+        tools/uninstall/uninstall.sh
+        tools/uninstall/uninstall.ps1
+      expected-files: |
+        Snappy-{version}-macos-universal.dmg
+        Snappy-{version}-macos-universal.pkg
+        Snappy-{version}-windows-x64.msi
+        Snappy-{version}-windows-x64-setup.exe
+        Snappy-{version}-windows-arm64.msi
+        Snappy-{version}-windows-arm64-setup.exe
+        snappy-app_{version}_amd64.deb
+        snappy-app_{version}_arm64.deb
+        snappy-app-{version}-1.x86_64.rpm
+        snappy-app-{version}-1.aarch64.rpm
+        snappy-app-{version}-linux-x86_64.tar.gz
+        snappy-app-{version}-linux-aarch64.tar.gz
+        install.sh
+        install.ps1
+        uninstall.sh
+        uninstall.ps1
+
+  # Installs the packages this run built on real macOS and Windows machines, checks the snappy
+  # command, and uninstalls them. A real release is still a draft until a person publishes it.
+  install-test:
+    needs: release
+    uses: ./.github/workflows/install-test.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      version: ${{ needs.release.outputs.version }}

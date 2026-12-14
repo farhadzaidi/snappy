@@ -1,0 +1,262 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Snappy's Windows Installer package, built with WiX 5 by ship's package-msi (the release
+  workflow's msi field), which runs:
+
+    wix build -arch <x64|arm64> -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext
+      -d Version=<version> -d BinDir=<folder with snappy.exe and snappy-app.exe> -d Root=<repository>
+      -d StopForRestart=<stop-for-restart.ps1, encoded> -d StartAfterRestart=<start-after-restart.ps1, encoded>
+
+  The two scripts go to PowerShell's -EncodedCommand, base64 of their UTF-16 text.
+
+  A per-user install, with no administrator rights, into %LOCALAPPDATA%\Programs\Snappy,
+  where the README's manual install puts Snappy too.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <!-- How long a quitting Snappy gets, as the setup program, the restart scripts, and snappy
+       uninstall allow. -->
+  <?define QuitWaitSeconds = 30 ?>
+
+  <?if $(sys.BUILDARCH) = "arm64" ?>
+    <?define UtilCustomActions = "Wix4UtilCA_A64" ?>
+  <?else?>
+    <?define UtilCustomActions = "Wix4UtilCA_X64" ?>
+  <?endif?>
+
+  <!-- The upgrade code stays the same for every version and both architectures, so a new
+       package replaces whichever one is installed. -->
+  <Package Name="Snappy"
+           Manufacturer="Syed F Zaidi"
+           Version="$(var.Version)"
+           UpgradeCode="6CED7E1A-9AB2-4F84-A6C2-C991C32746DD"
+           Scope="perUser"
+           Compressed="yes"
+           Language="1033">
+
+    <SummaryInformation Description="Snappy arranges windows into zones." />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Snappy is already installed." />
+
+    <!-- The setup program installs into the same folder and lists Snappy under Settings > Apps
+         too, and removing either would delete the other's program, so this refuses while the
+         setup program's entry is there. Removing this package is still allowed. -->
+    <Property Id="SETUPPROGRAMINSTALLED">
+      <RegistrySearch Id="FindSetupProgram" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Snappy"
+                      Name="UninstallString" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT SETUPPROGRAMINSTALLED"
+            Message="Snappy is already installed with its setup program. Uninstall it in Settings &gt; Apps &gt; Installed apps first, then run this again." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="SnappyIcon" SourceFile="$(var.Root)\assets\icon\snappy.ico" />
+    <Property Id="ARPPRODUCTICON" Value="SnappyIcon" />
+    <Property Id="ARPURLINFOABOUT" Value="https://farhadzaidi.github.io/snappy/" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/farhadzaidi/snappy/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="ARPNOREPAIR" Value="1" />
+
+    <!-- The pages: a welcome page that installs, the progress page, and a finish page, with
+         the pictures packaging/branding/generate.py draws. WixUI_Minimal, the smallest of
+         WiX's sets, opens on a license agreement to accept, so this is that set with welcome
+         and finish pages of its own, which say what the other installers say. -->
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.Root)\packaging\windows\msi-banner.bmp" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.Root)\packaging\windows\msi-dialog.bmp" />
+    <UI Id="SnappyUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <!-- Laid out as WiX's own welcome and finish pages. Install does what the license
+           page's button does. -->
+      <Dialog Id="SnappyWelcomeDlg" Width="370" Height="270" Title="!(loc.WelcomeDlg_Title)">
+        <Control Id="Install" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.VerifyReadyDlgInstall)">
+          <Publish Event="SpawnWaitDialog" Value="WaitForCostingDlg"
+                   Condition="!(wix.WixUICostingPopupOptOut) OR CostingComplete = 1" />
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
+          <Publish Event="SpawnDialog" Value="OutOfRbDiskDlg"
+                   Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND (PROMPTROLLBACKCOST=&quot;P&quot; OR NOT PROMPTROLLBACKCOST)" />
+          <Publish Event="EndDialog" Value="Return"
+                   Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="EnableRollback" Value="False"
+                   Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg"
+                   Condition="(OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 1) OR (OutOfDiskSpace = 1 AND PROMPTROLLBACKCOST=&quot;F&quot;)" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes"
+                 Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no"
+                 Text="WixUI_Bmp_Dialog" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Bigger}Install Snappy" />
+        <Control Id="Description" Type="Text" X="135" Y="56" Width="220" Height="60" Transparent="yes"
+                 NoPrefix="yes" Text="Snappy installs for your account only. Click Install to start." />
+      </Dialog>
+
+      <Dialog Id="SnappyExitDlg" Width="370" Height="270" Title="!(loc.ExitDialog_Title)">
+        <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes"
+                 Text="!(loc.WixUIFinish)">
+          <Publish Event="DoAction" Value="OpenSnappy" Condition="OPENSNAPPY = 1 AND NOT Installed" />
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <!-- Beside the buttons rather than on the picture, where a check box can't be
+             transparent. Not after removing Snappy. -->
+        <Control Id="OpenSnappyBox" Type="CheckBox" X="15" Y="245" Width="150" Height="14" Hidden="yes"
+                 Property="OPENSNAPPY" CheckBoxValue="1" Text="Open Snappy" ShowCondition="NOT Installed" />
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes"
+                 Text="!(loc.WixUICancel)" />
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no"
+                 Text="WixUI_Bmp_Dialog" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes"
+                 Hidden="yes" Text="{\WixUI_Font_Bigger}Snappy is installed"
+                 ShowCondition="WixUI_InstallMode &lt;&gt; &quot;Remove&quot;" />
+        <Control Id="Description" Type="Text" X="135" Y="56" Width="220" Height="60" Transparent="yes"
+                 NoPrefix="yes" Hidden="yes" Text="Open it from the Start menu."
+                 ShowCondition="WixUI_InstallMode &lt;&gt; &quot;Remove&quot;" />
+        <!-- Running the package again offers to remove Snappy, and ends here too. -->
+        <Control Id="RemovedTitle" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes"
+                 NoPrefix="yes" Hidden="yes" Text="{\WixUI_Font_Bigger}Snappy is uninstalled"
+                 ShowCondition="WixUI_InstallMode = &quot;Remove&quot;" />
+      </Dialog>
+
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+
+      <InstallUISequence>
+        <Show Dialog="SnappyWelcomeDlg" Before="ProgressDlg" Condition="NOT Installed" />
+        <Show Dialog="SnappyExitDlg" OnExit="success" />
+      </InstallUISequence>
+    </UI>
+    <UIRef Id="WixUI_Common" />
+
+    <!-- The finish page's Open Snappy box, ticked to start with, as the setup program's is.
+         Finish opens snappy.exe as the user, as the Start menu shortcut does. -->
+    <Property Id="OPENSNAPPY" Value="1" />
+    <Property Id="WixShellExecTarget" Value="[#SnappyExe]" />
+    <CustomAction Id="OpenSnappy" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixShellExec"
+                  Impersonate="yes" Return="ignore" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="LocalProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Snappy" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <!-- Files in the user's profile are tracked by a value under HKCU, as Windows Installer
+         asks of per-user components. InstallFolder tells start-after-restart.ps1 which
+         snappy.exe to start. -->
+    <Component Id="Programs" Directory="INSTALLFOLDER" Guid="C38BA52E-B70A-4B86-9402-9B3B6748E305">
+      <File Id="SnappyExe" Source="$(var.BinDir)\snappy.exe" KeyPath="no" />
+      <File Id="SnappyAppExe" Source="$(var.BinDir)\snappy-app.exe" KeyPath="no" />
+      <File Id="Notices" Source="$(var.Root)\THIRD-PARTY-NOTICES.md" KeyPath="no" />
+      <RegistryValue Root="HKCU" Key="Software\Snappy" Name="InstalledPrograms" Type="integer" Value="1"
+                     KeyPath="yes" />
+      <RegistryValue Root="HKCU" Key="Software\Snappy" Name="InstallFolder" Type="string"
+                     Value="[INSTALLFOLDER]" />
+      <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+      <RemoveFolder Id="RemoveLocalProgramsFolder" Directory="LocalProgramsFolder" On="uninstall" />
+      <RemoveRegistryKey Root="HKCU" Key="Software\Snappy" Action="removeOnUninstall" />
+    </Component>
+
+    <!-- The install folder at the end of the person's Path, so a new terminal runs snappy.
+         Windows Installer takes it off again on uninstalling, and tells running programs the
+         environment changed both times. -->
+    <Component Id="CommandPath" Directory="INSTALLFOLDER" Guid="C994D03A-DD2F-4A08-9381-76F1E8FC2B07">
+      <Environment Id="PathEntry" Name="PATH" Value="[INSTALLFOLDER]" Part="last" Action="set"
+                   System="no" Permanent="no" />
+      <RegistryValue Root="HKCU" Key="Software\Snappy" Name="InstalledPath" Type="integer" Value="1"
+                     KeyPath="yes" />
+    </Component>
+
+    <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Guid="32B7F345-FDAC-46B1-8C7B-DC08F6FF0B70">
+      <Shortcut Id="SnappyShortcut" Name="Snappy" Description="Arrange windows into zones"
+                Target="[INSTALLFOLDER]snappy.exe" WorkingDirectory="INSTALLFOLDER" />
+      <RegistryValue Root="HKCU" Key="Software\Snappy" Name="InstalledShortcut" Type="integer"
+                     Value="1" KeyPath="yes" />
+    </Component>
+
+    <!-- Installing over a running Snappy stops it for a restart first, as the macOS installer
+         package does, so windows hidden in other workspaces stay hidden, and starts it again
+         once the new files are in place. stop-for-restart.ps1 sets the event the daemon stops
+         for a restart on, Local\Snappy.Restart, waits for it to exit, and leaves a mark in
+         %TEMP% for start-after-restart.ps1. Both run before and after the whole install, as
+         the user, so the old package's removal in a major upgrade finds Snappy stopped. The
+         stop waits for the launch conditions, so a refused install leaves Snappy running. An
+         install that fails or is cancelled rolls back through StartAfterRollback, which runs
+         start-after-restart.ps1 too, so Snappy isn't left stopped with windows still hidden,
+         and the mark doesn't start it on some later install. -->
+    <CustomAction Id="SetStopForRestart" Property="WixQuietExecCmdLine"
+                  Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(var.StopForRestart)" />
+    <CustomAction Id="StopForRestart" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
+                  Execute="immediate" Return="ignore" />
+    <CustomAction Id="SetStartAfterRestart" Property="WixQuietExecCmdLine"
+                  Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(var.StartAfterRestart)" />
+    <CustomAction Id="StartAfterRestart" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
+                  Execute="immediate" Return="ignore" />
+    <SetProperty Id="StartAfterRollback" Sequence="execute" Before="StartAfterRollback"
+                 Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand $(var.StartAfterRestart)" />
+    <CustomAction Id="StartAfterRollback" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
+                  Execute="rollback" Impersonate="yes" Return="ignore" />
+
+    <!-- Otherwise quit a running Snappy before its files are replaced or removed: on
+         uninstalling, and for a Snappy that didn't stop for a restart. A session-end
+         message makes Snappy quit as it does from its menu, bringing every hidden workspace
+         window back on screen, and answer only once it has. Ending the process is the last
+         resort, for a Snappy that hasn't quit after the timeout. -->
+    <util:CloseApplication Id="QuitSnappy" Target="snappy.exe" CloseMessage="yes" EndSessionMessage="yes"
+                           RebootPrompt="no" TerminateProcess="1" Timeout="$(var.QuitWaitSeconds)" />
+    <util:CloseApplication Id="CloseSnappyWindow" Target="snappy-app.exe" CloseMessage="yes"
+                           RebootPrompt="no" TerminateProcess="1" Timeout="$(var.QuitWaitSeconds)" />
+
+    <!-- Snappy closes itself above, the way its menu's Quit does. Windows Installer's own
+         Restart Manager would otherwise ask about it too, a second question, and could close
+         it its own way and offer to start it again, which an upgrade leaves to the restart
+         scripts. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+
+    <!-- Snappy's "Open at login" is the value Snappy under the user's Run key, which Snappy
+         writes and Windows Installer doesn't own, so no component can remove it only on
+         uninstalling. Uninstalling, but not the old package's removal in an upgrade, deletes
+         it with reg.exe when it starts this copy. -->
+    <Property Id="LOGINITEM">
+      <RegistrySearch Id="FindLoginItem" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                      Name="Snappy" Type="raw" />
+    </Property>
+    <SetProperty Id="RemoveLoginItem" Sequence="execute" Before="RemoveLoginItem"
+                 Value="&quot;[System64Folder]reg.exe&quot; delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v Snappy /f" />
+    <CustomAction Id="RemoveLoginItem" BinaryRef="$(var.UtilCustomActions)" DllEntry="WixQuietExec"
+                  Execute="deferred" Impersonate="yes" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="SetStopForRestart" After="LaunchConditions" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="StopForRestart" After="SetStopForRestart" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="SetStartAfterRestart" After="InstallFinalize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="StartAfterRestart" After="SetStartAfterRestart" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="StartAfterRollback" After="InstallInitialize" Condition="NOT REMOVE~=&quot;ALL&quot;" />
+      <Custom Action="RemoveLoginItem" After="InstallInitialize"
+              Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE AND LOGINITEM ~&gt;&lt; INSTALLFOLDER" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

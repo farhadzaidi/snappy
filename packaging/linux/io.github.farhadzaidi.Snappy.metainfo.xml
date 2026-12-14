@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What software centers such as KDE Discover and GNOME Software show for Snappy once it's
+     installed: its name, developer, summary, screenshots, and links. The packages install it
+     to /usr/share/metainfo/ (packaging/linux/nfpm.yaml). Check it with
+     appstreamcli validate (tools/check.sh runs it). -->
+<component type="desktop-application">
+  <id>io.github.farhadzaidi.Snappy</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>FSL-1.1-ALv2</project_license>
+
+  <name>Snappy</name>
+  <summary>Arrange windows into zones</summary>
+  <developer id="io.github.farhadzaidi">
+    <name>Syed F Zaidi</name>
+  </developer>
+
+  <description>
+    <p>
+      Snappy arranges your windows into zones. Pick a layout for each display, then drag a
+      window with Shift held, or press a shortcut, and it snaps into place.
+    </p>
+    <ul>
+      <li>Eight ready-made layouts, or draw your own, for each display</li>
+      <li>Move windows between zones, move focus, and switch workspaces with shortcuts</li>
+      <li>Workspaces: switch between groups of windows, each brought back where it was</li>
+      <li>Drop a window on a taken zone to trade places, or select several to move together</li>
+      <li>Send a window behind the ones it covers, or hold to peek, and undo any move</li>
+    </ul>
+    <p>
+      It works on GNOME and KDE Plasma on Wayland, and on X11. It never uses the network,
+      and never reads window titles, window contents, or what you type.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">io.github.farhadzaidi.Snappy.desktop</launchable>
+  <provides>
+    <binary>snappy</binary>
+    <binary>snappy-app</binary>
+  </provides>
+
+  <url type="homepage">https://farhadzaidi.github.io/snappy/</url>
+  <url type="bugtracker">https://github.com/farhadzaidi/snappy/issues</url>
+  <url type="vcs-browser">https://github.com/farhadzaidi/snappy</url>
+
+  <screenshots>
+    <screenshot type="default">
+      <caption>Windows dragged into the zones of a layout</caption>
+      <image>https://raw.githubusercontent.com/farhadzaidi/snappy/main/assets/screenshots/snapping.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Pick a layout for each display</caption>
+      <image>https://raw.githubusercontent.com/farhadzaidi/snappy/main/assets/screenshots/layouts.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Draw your own in the layout editor</caption>
+      <image>https://raw.githubusercontent.com/farhadzaidi/snappy/main/assets/screenshots/editor.webp</image>
+    </screenshot>
+    <screenshot>
+      <caption>Give each workspace its own layouts</caption>
+      <image>https://raw.githubusercontent.com/farhadzaidi/snappy/main/assets/screenshots/workspaces.webp</image>
+    </screenshot>
+  </screenshots>
+
+  <categories>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>window</keyword>
+    <keyword>zones</keyword>
+    <keyword>snap</keyword>
+    <keyword>tile</keyword>
+    <keyword>layout</keyword>
+    <keyword>workspace</keyword>
+  </keywords>
+
+  <content_rating type="oars-1.1"/>
+</component>

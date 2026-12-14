@@ -1,0 +1,54 @@
+#!/bin/bash
+# Runs as root after the installer has put Snappy.app in place. Links the snappy command into
+# /usr/local/bin, which every terminal has on its PATH, unless something that isn't Snappy's
+# is there already, which stays as it is. After an upgrade, starts Snappy
+# again, without opening its window, for each user whose Snappy preinstall stopped. After a
+# fresh install from Installer's window, opens Snappy for the user at the screen, so its
+# Accessibility prompt comes up right away. The installer command (COMMAND_LINE_INSTALL) opens
+# nothing: install.sh opens Snappy itself unless told not to. Starting it any other time is
+# left to the user, or to Snappy's own Open at login.
+#
+# Arguments from the installer: $2 is the folder the app went in.
+set -u
+
+app="$2/Snappy.app"
+restart_list="${INSTALLER_TEMP:-}/snappy-restart"
+fresh_mark="${INSTALLER_TEMP:-}/snappy-fresh"
+# Where terminals find the snappy command, as snappy-core's terminal_command names it.
+command_link=/usr/local/bin/snappy
+
+# Links the command to the app's program. Only a link to the program in some Snappy app is
+# Snappy's to replace; anything else there is left alone, and the installer's log says so.
+link_command() {
+    local target
+    if [[ -L "$command_link" ]]; then
+        target="$(readlink "$command_link")"
+        if [[ "$target" != *.app/Contents/MacOS/snappy ]]; then
+            echo "Snappy: left $command_link as it is, a link to $target, which isn't Snappy."
+            return 0
+        fi
+    elif [[ -e "$command_link" ]]; then
+        echo "Snappy: left $command_link as it is, since it isn't Snappy's."
+        return 0
+    fi
+    mkdir -p "${command_link%/*}" && ln -sfh "$app/Contents/MacOS/snappy" "$command_link" ||
+        echo "Snappy: couldn't link $command_link to Snappy."
+}
+
+link_command
+[[ -n "${INSTALLER_TEMP:-}" ]] || exit 0
+if [[ -f "$restart_list" ]]; then
+    sort -u "$restart_list" | while IFS= read -r uid; do
+        # In the user's own login session, as that user.
+        launchctl asuser "$uid" sudo -u "#$uid" open -g "$app" --args --background || true
+    done
+    rm -f "$restart_list"
+elif [[ -f "$fresh_mark" ]]; then
+    rm -f "$fresh_mark"
+    # The owner of the console is the user at the screen; root while no one is logged in.
+    uid="$(stat -f %u /dev/console 2>/dev/null)"
+    if [[ "${COMMAND_LINE_INSTALL:-}" != 1 && -n "$uid" && "$uid" != 0 ]]; then
+        launchctl asuser "$uid" sudo -u "#$uid" open "$app" || true
+    fi
+fi
+exit 0

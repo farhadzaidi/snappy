@@ -1,0 +1,105 @@
+# Installs a Release run's packages on real macOS and Windows machines, checks that a new
+# terminal runs the installed Snappy as `snappy` with the release's version, then uninstalls it
+# with `snappy uninstall --yes --delete-settings` and checks that the program, the command,
+# and Snappy's files are gone and that uninstalling again finds nothing. The release workflow
+# calls it after every run; run it by hand with a Release run's ID to test that run's packages:
+#
+#   gh workflow run install-test.yml -f run-id=<Release run ID>
+#
+# The scripts that do the work are in tools/install/smoke/, and refuse to run anywhere but a
+# GitHub-hosted runner. docs/releasing/README.md describes it.
+name: Install test
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: ID of the Release run whose packages to test (the number its URL ends in)
+        required: true
+        type: string
+      version:
+        description: The version the packages hold, such as 1.0.0 (read from their names when empty)
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      run-id:
+        description: ID of the Release run whose packages to test; empty for the calling run
+        type: string
+        default: ""
+      version:
+        description: The version the packages hold; read from their names when empty
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.way }}
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        way: [pkg, homebrew]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages of this run
+        if: inputs.run-id == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages-macos
+          path: packages
+      - name: Packages of run ${{ inputs.run-id }}
+        if: inputs.run-id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages-macos
+          path: packages
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Install, check, and uninstall
+        env:
+          WAY: ${{ matrix.way }}
+          VERSION: ${{ inputs.version }}
+        run: tools/install/smoke/macos.sh "$WAY" packages "$VERSION"
+
+  windows:
+    name: Windows ${{ matrix.arch }} ${{ matrix.package }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        package: [msi, setup]
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Packages of this run
+        if: inputs.run-id == ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages-windows-${{ matrix.arch }}
+          path: packages
+      - name: Packages of run ${{ inputs.run-id }}
+        if: inputs.run-id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: packages-windows-${{ matrix.arch }}
+          path: packages
+          run-id: ${{ inputs.run-id }}
+          github-token: ${{ github.token }}
+      - name: Install, check, and uninstall
+        shell: pwsh
+        env:
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ inputs.version }}
+        run: tools/install/smoke/windows.ps1 -Package $env:PACKAGE -Folder packages -Version $env:VERSION

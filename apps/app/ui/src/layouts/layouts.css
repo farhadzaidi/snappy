@@ -1,0 +1,233 @@
+.layouts-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  height: 100%;
+  padding: 28px;
+}
+
+.library-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.library {
+  display: grid;
+  grid-template-columns: 46% 1fr;
+  gap: 28px;
+  flex: 1;
+  min-height: 0;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.preview-frame {
+  display: flex;
+  justify-content: center;
+}
+
+.preview-canvas {
+  position: relative;
+  width: 100%;
+  max-height: 310px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--line);
+  background: rgb(var(--surface-rgb) / 40%);
+}
+
+.preview-zone {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  border: 1px solid rgb(var(--mint-rgb) / 35%);
+  background: var(--mint-wash);
+  color: var(--mint);
+  font: 500 20px var(--font-rounded);
+}
+
+/* One panel as wide as the canvas: the heading over the action bar. The heading's padding is
+   the bar's padding and a button's, so the name starts where the first action's icon does
+   and "Use layout" ends where the last action's label does. */
+.preview-details {
+  --bar-inset: 4px;
+  --heading-inset: calc(var(--bar-inset) + var(--tool-button-padding));
+
+  margin-top: 4px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* The name, its shortcut, and its status on one line. */
+.preview-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  padding: 12px var(--heading-inset);
+}
+
+/* As tall as the tool buttons below it, at the line's end. */
+.use-layout {
+  flex: none;
+  margin-left: auto;
+  height: 32px;
+  padding: 0 14px;
+}
+
+.preview-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preview-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.preview-status[data-status="inUse"] {
+  padding-left: 6px;
+  color: var(--mint);
+  background: var(--mint-wash);
+}
+
+.preview-status[data-status="disabled"] {
+  color: var(--muted);
+  background: var(--wash);
+}
+
+/* The frame spans the column and measures it; the bar inside keeps to one row. */
+.action-bar-frame {
+  position: relative;
+  min-width: 0;
+}
+
+.action-bar-anchor {
+  position: relative;
+}
+
+/* The bar with every label, laid out unseen to be measured. */
+.action-bar-measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: max-content;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The first and last actions sit at the bar's ends and the rest spread evenly between, so
+   the bar has no empty end. */
+.action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  padding: var(--bar-inset, 4px);
+  border-top: 1px solid rgb(var(--text-rgb) / 6%);
+}
+
+.action-separator,
+.action-divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+}
+
+/* Fading out at both ends, a line that separates without boxing each button in. */
+.action-separator {
+  background: linear-gradient(transparent, var(--line) 30%, var(--line) 70%, transparent);
+}
+
+.action-divider {
+  background: var(--line-strong);
+}
+
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  padding: 3px 14px 4px 3px;
+  overflow-y: auto;
+}
+
+.layout-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  padding: 13px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: rgb(var(--surface-rgb) / 45%);
+  text-align: left;
+}
+
+.layout-card:hover {
+  border-color: rgb(var(--text-rgb) / 16%);
+}
+
+.layout-card[aria-pressed="true"] {
+  border-color: rgb(var(--mint-rgb) / 70%);
+  background: rgb(var(--mint-rgb) / 7%);
+}
+
+.layout-card[data-disabled="true"] {
+  opacity: 0.55;
+}
+
+.layout-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.layout-card-name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layout-card-status {
+  display: grid;
+  font-size: 11px;
+}
+
+.empty-collection {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+
+.empty-title {
+  font-size: 18px;
+  font-weight: 500;
+}

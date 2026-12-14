@@ -1,0 +1,48 @@
+#!/bin/bash
+# Runs as root before the installer puts Snappy.app in place. A Snappy running from the copy
+# being replaced stops for a restart (SIGUSR2), so windows hidden in other workspaces stay where
+# they are rather than all coming back. postinstall starts it again for each user it ran for.
+# With no copy there yet, it leaves a mark for postinstall to open the new one.
+#
+# Arguments from the installer: $2 is the folder the app goes in. Nothing here fails the
+# installation; a Snappy that doesn't stop keeps running the old copy until it quits.
+set -u
+
+daemon="$2/Snappy.app/Contents/MacOS/snappy"
+# Read by postinstall: the IDs of the users whose Snappy was stopped, one per line.
+restart_list="${INSTALLER_TEMP:-}/snappy-restart"
+# Read by postinstall: there for a fresh install.
+fresh_mark="${INSTALLER_TEMP:-}/snappy-fresh"
+# How long a daemon gets to save its state and exit.
+stop_seconds=30
+
+[[ -n "${INSTALLER_TEMP:-}" ]] || exit 0
+if [[ ! -e "$2/Snappy.app" ]]; then
+    : >"$fresh_mark"
+    exit 0
+fi
+[[ -x "$daemon" ]] || exit 0
+# The processes with the executable open whose own name is snappy: the daemons, and not, say,
+# something reading the file, which the signal would end.
+pids=()
+while IFS= read -r pid; do
+    command="$(ps -o comm= -p "$pid")"
+    [[ "${command##*/}" == snappy ]] && pids+=("$pid")
+done < <(lsof -t -- "$daemon" 2>/dev/null)
+[[ ${#pids[@]} -gt 0 ]] || exit 0
+
+: >"$restart_list"
+for pid in "${pids[@]}"; do
+    uid="$(ps -o uid= -p "$pid" | tr -d ' ')"
+    [[ -n "$uid" ]] || continue
+    kill -USR2 "$pid" 2>/dev/null && echo "$uid" >>"$restart_list"
+done
+for ((tenth = 0; tenth < stop_seconds * 10; tenth++)); do
+    running=0
+    for pid in "${pids[@]}"; do
+        kill -0 "$pid" 2>/dev/null && running=1
+    done
+    ((running)) || break
+    sleep 0.1
+done
+exit 0

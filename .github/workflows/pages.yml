@@ -1,0 +1,24 @@
+# Publishes site/, the download page, to https://farhadzaidi.github.io/snappy/, with ship's
+# workflow.
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pages:
+    uses: farhadzaidi/ship/.github/workflows/pages.yml@1a7614e7292c58fa4de65a5dbe69bc14f0db1184 # v1
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    with:
+      path: site

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    How the installer treats Snappy.app, for pkgbuild's component property list. Not
+    relocatable, so it always installs into /Applications rather than over whichever copy of
+    Snappy macOS last saw, such as one in Downloads. Not version-checked, so installing an
+    older version goes back to it instead of quietly doing nothing. An upgrade replaces the
+    whole bundle, leaving no files from the old version behind.
+-->
+<plist version="1.0">
+<array>
+	<dict>
+		<key>BundleHasStrictIdentifier</key>
+		<true/>
+		<key>BundleIsRelocatable</key>
+		<false/>
+		<key>BundleIsVersionChecked</key>
+		<false/>
+		<key>BundleOverwriteAction</key>
+		<string>upgrade</string>
+		<key>ChildBundles</key>
+		<array>
+			<dict>
+				<key>BundleHasStrictIdentifier</key>
+				<true/>
+				<key>BundleIsRelocatable</key>
+				<false/>
+				<key>BundleOverwriteAction</key>
+				<string></string>
+				<key>RootRelativeBundlePath</key>
+				<string>Snappy.app/Contents/Helpers/Snappy App.app</string>
+			</dict>
+		</array>
+		<key>RootRelativeBundlePath</key>
+		<string>Snappy.app</string>
+	</dict>
+</array>
+</plist>

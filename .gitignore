@@ -1,0 +1,11 @@
+/target/
+node_modules/
+dist/
+.DS_Store
+*.log
+/apps/app/src-tauri/target/
+/apps/app/src-tauri/gen/
+/apps/app/ui/src/wasm/
+/apps/app/ui/test-results/
+/apps/app/ui/playwright-report/
+.claude/

@@ -1,0 +1,161 @@
+.workspaces-page {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  height: 100%;
+  padding: 28px;
+}
+
+.workspaces-switch {
+  width: 190px;
+  padding-top: 8px;
+}
+
+.workspaces-body {
+  display: flex;
+  gap: 24px;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Wide enough for a card to set its name, the current dot, and the Snappy key's shortcut on
+   one line. The cards scroll with room for the scroll bar on their right; the add tile below
+   keeps that room too, so it lines up with them. */
+.workspace-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 264px;
+  flex: none;
+}
+
+.workspace-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 8px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.workspace-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 14px;
+  border-radius: var(--radius-card);
+  border: 1px solid var(--line);
+  background: rgb(var(--surface-rgb) / 50%);
+  text-align: left;
+}
+
+.workspace-card[aria-pressed="true"] {
+  border-color: rgb(var(--mint-rgb) / 50%);
+  background: rgb(var(--mint-rgb) / 8%);
+}
+
+/* The name on the left and the shortcut at the card's right edge. When both don't fit, each
+   gets an even share of the room it needs, so a long shortcut ends in an ellipsis rather
+   than pushing the name out. */
+.workspace-card-top {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, max-content);
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.workspace-card-name {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-card-windows {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* A shortcut longer than the card can hold ends in an ellipsis rather than cut off; the
+   Snappy key's pill stays whole. */
+.workspace-card .chord {
+  max-width: 100%;
+}
+
+.workspace-card .chord-keys {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A card-shaped place for the next workspace. */
+.new-workspace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-right: 8px;
+  height: 44px;
+  border-radius: var(--radius-card);
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  font-weight: 500;
+  transition:
+    border-color 120ms ease,
+    color 120ms ease;
+}
+
+.new-workspace:hover:not(:disabled) {
+  border-color: rgb(var(--mint-rgb) / 50%);
+  color: var(--mint);
+}
+
+.new-workspace:disabled {
+  opacity: 0.5;
+}
+
+.workspace-detail {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+  padding: 0 14px 12px 0;
+  overflow-y: auto;
+}
+
+.workspace-detail-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace-name {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 0;
+  border: none;
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  outline: none;
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.workspace-name:focus {
+  border-bottom-color: var(--mint-line);
+}
+
+.wide-menu {
+  width: 210px;
+}
