@@ -4,14 +4,14 @@ This page is for the maintainer keeping Snappy's Homebrew cask up to date. It co
 
 Homebrew is the only package manager Snappy publishes to. Windows and Linux users download the packages from the GitHub release.
 
-When you publish a release on GitHub, the **Publish to Homebrew** workflow (`.github/workflows/publish-homebrew.yml`) updates the cask `snappy` in `farhadzaidi/homebrew-tap`. It calls [ship](https://github.com/farhadzaidi/ship)'s `publish-homebrew.yml`, which renders the cask from `packaging/homebrew/snappy.rb.template` and the release's `SHA256SUMS`, checks it with `brew style` and `brew audit`, and pushes it with the `PACKAGE_PUBLISHING_TOKEN` secret. Without the secret, it still renders and checks the cask, then skips publishing, with a notice that names the missing secret.
+When you publish a release on GitHub, the **Publish to Homebrew** workflow (`.github/workflows/publish-homebrew.yml`) updates the cask `snappy` in `farhadzaidi/homebrew-tap`. It calls [ship](https://github.com/farhadzaidi/ship)'s `publish-homebrew.yml`, which renders the cask from `packaging/homebrew/snappy.rb.template` and the release's `SHA256SUMS`, checks it with `brew style` and `brew audit`, and pushes it with the `TAP_TOKEN` secret. Without the secret, it still renders and checks the cask, then skips publishing, with a notice that names the missing secret.
 
 ## The publishing token
 
 A fine-grained personal access token that can write to the tap and nothing else.
 
 1. On GitHub, go to Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token:
-   - **Token name:** Snappy releases
+   - **Token name:** homebrew-tap publishing (one token serves every project that publishes to the tap)
    - **Expiration:** up to a year. Note the date; publishing stops when it expires.
    - **Repository access:** Only select repositories → `farhadzaidi/homebrew-tap`
    - **Permissions:** Repository permissions → Contents → Read and write
@@ -19,7 +19,7 @@ A fine-grained personal access token that can write to the tap and nothing else.
 2. Save it as a secret of the Snappy repository:
 
    ```sh
-   gh secret set PACKAGE_PUBLISHING_TOKEN --repo farhadzaidi/snappy
+   gh secret set TAP_TOKEN --repo farhadzaidi/snappy
    ```
 
 When it expires, make a new one the same way and set the secret again.
