@@ -1,17 +1,18 @@
 #!/bin/bash
-# Run a command in the Windows test VM as `snappy`, or open a shell with no arguments.
-# The remote shell is Windows PowerShell, and login uses the VM's own key, so nothing prompts.
+# Run a command on the Windows test machine, or open a shell with no arguments. The remote
+# shell is Windows PowerShell. This is an SSH session, with no desktop; desktop.sh runs a
+# command on the desktop.
 #
 #   tools/live/windows/ssh.sh "Get-ComputerInfo | Select OsName, OsArchitecture"
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tools/live/windows/common.sh
 source "$here/common.sh"
 
-options=()
-while IFS= read -r line; do options+=("$line"); done < <(ssh_options)
-
 if [[ $# -eq 0 ]]; then
-    exec ssh -t "${options[@]}" snappy@127.0.0.1
+    options=()
+    while IFS= read -r line; do options+=("$line"); done < <(ssh_options)
+    exec ssh -t "${options[@]}" "$TEST_MACHINE_USER@$TEST_MACHINE_HOST"
 fi
-exec ssh "${options[@]}" snappy@127.0.0.1 "$@"
+machine_ssh "$@"

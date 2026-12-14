@@ -41,7 +41,7 @@ npm install -g pnpm@9
 pnpm -C apps/app/ui install
 ```
 
-Testing an adapter on a real desktop needs more, such as Docker or a VM. [Testing on a real desktop](docs/sandboxes.md) lists what each desktop needs.
+Testing an adapter on a real desktop needs more, such as Docker or a test machine. [Testing on a real desktop](docs/sandboxes.md) lists what each desktop needs.
 
 ## Building
 

@@ -1,6 +1,6 @@
 //! The adapter against a real Windows desktop: real windows in another process, real
 //! hotkeys, hooks, and input. These tests run only when `SNAPPY_WINDOWS_TEST=1`, which
-//! `tools/live/windows/desktop.sh` sets inside the test VM's desktop session, where
+//! `tools/live/windows/desktop.sh` sets on the test machine's desktop, where
 //! `tools/live/windows/test.sh` runs them. Anywhere else
 //! they print "skipped" and pass, so `cargo test` never touches a desktop.
 //!

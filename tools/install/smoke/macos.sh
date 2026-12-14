@@ -13,7 +13,8 @@
 # and uninstall need no window server.
 #
 # It installs into /Applications and changes /usr/local/bin, so it refuses to run anywhere
-# but a GitHub-hosted runner, which is thrown away afterwards.
+# but a GitHub-hosted runner, which is thrown away afterwards, or a test machine, where
+# tools/install/smoke/machine.sh runs it with SNAPPY_TEST_MACHINE=1.
 set -euo pipefail
 
 way="${1:-}"
@@ -34,8 +35,8 @@ fail() {
     exit 1
 }
 
-[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] ||
-    fail "this installs Snappy for real, so it runs only on a GitHub-hosted runner"
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || [[ "${SNAPPY_TEST_MACHINE:-}" == 1 ]] ||
+    fail "this installs Snappy for real, so it runs only on a GitHub-hosted runner or a test machine"
 [[ "$way" == pkg || "$way" == homebrew ]] && [[ -d "$folder" ]] ||
     fail "usage: $0 pkg|homebrew <folder> [version]"
 

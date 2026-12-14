@@ -4,9 +4,9 @@ This page is for anyone who changed an adapter, or anything else that depends on
 
 ## Never on your own desktop
 
-These tests move windows, press keys, register shortcuts, and change keyboard settings. So they never run in the session you're working in. Each one runs in a desktop of its own: a container, a sealed-off KWin, or a virtual machine. The scripts are in `tools/live/`, and each copies its results to `target/live/<desktop>/`.
+These tests move windows, press keys, register shortcuts, and change keyboard settings. So they never run in the session you're working in. Each one runs in a desktop of its own: a container, a sealed-off KWin, or a test machine. The scripts are in `tools/live/`, and each copies its results to `target/live/<desktop>/`.
 
-Each sandbox has two virtual monitors, except the VMs, which have one.
+Each sandbox has two virtual monitors; a test machine has whatever screens it has.
 
 ## The two kinds of desktop tests
 
@@ -113,25 +113,35 @@ Without a GPU, KWin doesn't draw anything, so there are no screenshots. Frames, 
 
 As on GNOME, the live suite runs once on Wayland and once through Xwayland.
 
+### macOS and Windows: a test machine
+
+The macOS and Windows tests run on a test machine: a virtual machine or a spare computer whose state you don't mind losing, never the one you work at. The scripts reach it over SSH, with these settings:
+
+| Variable | Is |
+|---|---|
+| `TEST_MACHINE_HOST` | its address |
+| `TEST_MACHINE_PORT` | its SSH port, 22 if unset |
+| `TEST_MACHINE_USER` | the user to log in as, who must be the one logged on to its desktop |
+| `TEST_MACHINE_KEY` | the private key that user accepts, so nothing asks for a password |
+| `TEST_MACHINE_OS` | `macos` or `windows`; each script checks it |
+| `TEST_MACHINE_KNOWN_HOSTS` | where the machine's host key is kept, `target/live/known_hosts` if unset |
+| `TEST_MACHINE_ARCH` | Windows only: `arm64`, the default, or `x64`, the build to copy over |
+
+Tests that need the desktop don't run in the SSH session, which has none. On macOS they run as a one-time launchd agent in the logged-on user's session (`tools/live/macos/desktop.sh`); on Windows, as a one-time scheduled task with that user's interactive token (`tools/live/windows/desktop.sh`). Results come back to `target/live/<desktop>/`.
+
+Throw the machine away, or reset it, after a run: the tests change its settings and permissions.
+
 ### macOS
 
-**What you need:** an Apple Silicon Mac with [Tart](https://tart.run), and a Tart VM named `snappy-macos`, cloned from `ghcr.io/cirruslabs/macos-sequoia-base` with System Integrity Protection turned off. Set it up once by hand. `SNAPPY_MACOS_VM` names a different VM.
-
-Clone the pinned image, so every copy of the VM runs the same macOS and has the same machine identity. The VM takes its identity from the image, and that identity is the device ID a development provisioning profile lists, so a different image means registering the VM again:
-
-```sh
-tart clone ghcr.io/cirruslabs/macos-sequoia-base@sha256:8386ef670c04b38e57bd0e97fe2cde6bc0598e1bcfba0212ecba1814e659a6b1 snappy-macos
-```
-
-Its Provisioning UDID, from `system_profiler SPHardwareDataType` inside it, is `85355da4147db56cfc71d0e878c7af8ea73d9263`.
+**What the machine needs:** macOS 15, an administrator logged on to the desktop with `sudo` that asks for no password, Remote Login (SSH) on with your key, System Integrity Protection turned off, and no sleep or screen saver. On this computer, you need what [building on macOS](../CONTRIBUTING.md#on-macos) needs.
 
 ```sh
 tools/live/macos/live.sh
 ```
 
-**How it works.** The script starts the VM if it isn't running, copies in the signed build, the runner, and the fixture, grants Accessibility to that exact build, and runs the scenarios. Turning System Integrity Protection off is what lets the script grant Accessibility. Uninstalling takes Snappy off the Accessibility list, so the uninstalling scenarios run last, each on its own after granting Accessibility again. The VM runs headless, so nothing appears on your screen.
+**How it works.** The script copies the signed build, the runner, and the fixture onto the machine, grants Accessibility to that exact build (and to the runner, which sends keys and clicks), and runs the scenarios on its desktop. Turning System Integrity Protection off is what lets the script grant Accessibility, by writing the system's privacy database. Uninstalling takes Snappy off the Accessibility list, so the uninstalling scenarios run last, each on its own after granting Accessibility again.
 
-One scenario leaves a window on a second desktop. The runner adds the desktop, goes between desktops, and removes the desktop again by pressing Mission Control's own buttons through Accessibility (`crates/live/src/desktop/mission_control.rs`), since the VM keeps Mission Control's Control-arrow shortcuts off for Snappy's defaults.
+One scenario leaves a window on a second desktop. The runner adds the desktop, goes between desktops, and removes the desktop again by pressing Mission Control's own buttons through Accessibility (`crates/live/src/desktop/mission_control.rs`), since the machine should keep Mission Control's Control-arrow shortcuts off for Snappy's defaults.
 
 There's no adapter test script for macOS. Its unit tests run on a Mac with:
 
@@ -141,40 +151,37 @@ cargo test -p snappy-macos --lib
 
 ### Windows
 
-**What you need:** an Apple Silicon Mac with QEMU, wimlib, and xorriso, and the cross-compiling tools from [CONTRIBUTING.md](../CONTRIBUTING.md#if-you-changed-an-adapter):
+**What the machine needs:** Windows 11 on ARM64 (or x64, with `TEST_MACHINE_ARCH=x64`); an administrator logged on to the desktop automatically, with elevation that doesn't prompt (the tests open an elevated window); the OpenSSH server, with Windows PowerShell as its shell and your key for that user; and no sleep, lock screen, or automatic updates. On this computer, you need the cross-compiling tools from [CONTRIBUTING.md](../CONTRIBUTING.md#if-you-changed-an-adapter).
 
 ```sh
-brew install qemu wimlib xorriso
-```
-
-The tests run in a Windows 11 ARM64 VM under QEMU. Create it once. It installs unattended, in about 12 minutes after 5.5 GB of downloads:
-
-```sh
-tools/live/windows/create.sh
-```
-
-Then start it, run the tests, and stop it:
-
-```sh
-tools/live/windows/start.sh
 tools/live/windows/test.sh          # the adapter's unit and integration tests
 tools/live/windows/live.sh          # the live suite
-tools/live/windows/stop.sh
 ```
 
-To see its screen, put it back as it was right after the install, or run a command in it:
+To see its screen, or run a command on it:
 
 ```sh
 tools/live/windows/screenshot.sh
-tools/live/windows/reset.sh
 tools/live/windows/ssh.sh "Get-ComputerInfo | Select OsName, OsArchitecture"
 ```
 
-**How it works.** The VM's large files live outside the repository, in `SNAPPY_WINDOWS_VM_DIR`, which is `~/VMs/snappy-windows` by default.
+**How it works.**
 
-- Programs started over SSH land in a session with no desktop. So tests run on the VM's own desktop, through a scheduled task (`tools/live/windows/desktop.sh`).
+- Programs started over SSH land in a session with no desktop. So tests run on the machine's own desktop, through a scheduled task (`tools/live/windows/desktop.sh`).
 - Input is sent with `SendInput` by scan code, which Windows treats like a hardware keyboard.
 - While a window running as administrator is in front, Windows drops sent input, so the tests wait for such windows to close.
+
+### Installing a release on a test machine
+
+The install test's smoke scripts (`tools/install/smoke/`, [Testing](testing.md#the-daemons-own-checks)) also run on a test machine, to try a Release run's packages before it's published:
+
+```sh
+gh run download <Release run ID> --dir target/packages
+tools/install/smoke/machine.sh pkg target/packages        # or homebrew, on macOS
+tools/install/smoke/machine.sh msi target/packages        # or setup, on Windows
+```
+
+They install Snappy for real, so use a machine you'll throw away or reset. `homebrew` needs Homebrew on the machine.
 
 ## Shared builds
 

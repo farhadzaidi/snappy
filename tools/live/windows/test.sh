@@ -1,17 +1,23 @@
 #!/bin/bash
-# Build the Windows adapter's tests on this Mac and run them on the Windows test VM's
-# desktop: the unit tests and the integration tests, which only run there.
+# Build the Windows adapter's tests on this computer and run them on the Windows test
+# machine's desktop: the unit tests and the integration tests, which only run there.
 #
 #   tools/live/windows/test.sh [test name filter]
 #
-# Cross-compiles with cargo-xwin for aarch64-pc-windows-msvc, copies the test programs into
-# the VM, and runs them one test at a time, since they share one screen and keyboard.
+# Cross-compiles with cargo-xwin for the machine's architecture (TEST_MACHINE_ARCH: arm64,
+# the default, or x64), copies the test programs onto the machine, and runs them one test at
+# a time, since they share one screen and keyboard.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-root="$(cd "$here/../../.." && pwd)"
+# shellcheck source=tools/live/windows/common.sh
+source "$here/common.sh"
 filter="${1:-}"
-target=aarch64-pc-windows-msvc
+case "${TEST_MACHINE_ARCH:-arm64}" in
+    arm64) target=aarch64-pc-windows-msvc ;;
+    x64) target=x86_64-pc-windows-msvc ;;
+    *) echo "TEST_MACHINE_ARCH is arm64 or x64." >&2; exit 1 ;;
+esac
 
 cd "$root"
 programs="$(cargo xwin test -p snappy-windows --target "$target" --no-run --message-format json 2>/dev/null |
@@ -24,11 +30,11 @@ for line in sys.stdin:
 ')"
 [[ -n "$programs" ]] || { echo "The tests didn't build." >&2; exit 1; }
 
-"$here/ssh.sh" "New-Item -ItemType Directory -Force -Path C:\\Users\\snappy\\live | Out-Null"
+machine_ssh "New-Item -ItemType Directory -Force -Path '$live_path' | Out-Null"
 commands=()
 while IFS= read -r program; do
     name="$(basename "$program")"
-    "$here/copy.sh" "$program" "vm:live/$name"
+    machine_copy "$program" "machine:$live_folder/$name"
     commands+=("$name --test-threads=1 $filter")
 done <<<"$programs"
 

@@ -1,26 +1,13 @@
 #!/bin/bash
-# Copy files into or out of the Windows test VM over SSH. A path starting with `vm:` names
-# a path in the VM, relative to the home folder of `snappy` unless absolute.
+# Copy files into or out of the Windows test machine over SSH. A path starting with `machine:`
+# is on the machine, relative to the user's home folder unless absolute.
 #
-#   tools/live/windows/copy.sh target/app.exe vm:live/      # into the VM
-#   tools/live/windows/copy.sh -r vm:live/out target/out     # out of the VM
+#   tools/live/windows/copy.sh target/app.exe machine:live/      # onto the machine
+#   tools/live/windows/copy.sh -r machine:live/out target/out     # off the machine
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=tools/live/windows/common.sh
 source "$here/common.sh"
 
-options=()
-while IFS= read -r line; do
-    # scp names the port with -P where ssh uses -p.
-    [[ "$line" == -p ]] && line=-P
-    options+=("$line")
-done < <(ssh_options)
-
-args=()
-for arg in "$@"; do
-    case "$arg" in
-        vm:*) args+=("snappy@127.0.0.1:${arg#vm:}") ;;
-        *) args+=("$arg") ;;
-    esac
-done
-exec scp -q "${options[@]}" "${args[@]}"
+machine_copy "$@"

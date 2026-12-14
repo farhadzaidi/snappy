@@ -7,9 +7,9 @@ Guidance for coding agents working in this repository. [CONTRIBUTING.md](CONTRIB
 Snappy moves other apps' windows, registers global shortcuts, and changes keyboard settings, so a development build can disrupt the desktop it runs on.
 
 - Never move, resize, hide, focus, or close the real windows on the machine you're working on.
-- Never run a development or test build of the daemon (`snappy`), the live runner (`snappy-live`), or the fixture app (`snappy-fixture`) in the logged-in desktop session. Use the sandboxes in `tools/live/` (containers, the KWin sandbox, the VMs). An installed copy of Snappy that the user runs is theirs; leave it alone.
+- Never run a development or test build of the daemon (`snappy`), the live runner (`snappy-live`), or the fixture app (`snappy-fixture`) in the logged-in desktop session. Use the sandboxes in `tools/live/` (containers, the KWin sandbox, a test machine). An installed copy of Snappy that the user runs is theirs; leave it alone.
 - Never change system settings, Accessibility or other privacy grants, login items, keyboard settings, or shortcuts on that machine. Never install a development build's GNOME extension or load its KWin script into the real session.
-- The sandboxes, containers, and VMs are yours to start, stop, and reset.
+- The sandboxes, containers, and test machines are yours to start, stop, and reset; your own computer never is one.
 - Anything that takes more than a few seconds (builds, test suites, VMs) runs in the background with its output in a file.
 
 ## Privacy

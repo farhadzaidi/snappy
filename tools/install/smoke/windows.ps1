@@ -11,7 +11,8 @@
 # need no window.
 #
 # It installs Snappy for the runner's user and changes that user's Path, so it refuses to run
-# anywhere but a GitHub-hosted runner, which is thrown away afterwards.
+# anywhere but a GitHub-hosted runner, which is thrown away afterwards, or a test machine,
+# where tools/install/smoke/machine.sh runs it with SNAPPY_TEST_MACHINE=1.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)] [ValidateSet('msi', 'setup')] [string] $Package,
@@ -37,9 +38,14 @@ function Fail([string] $Text) {
     exit 1
 }
 
-if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
-    Fail 'this installs Snappy for real, so it runs only on a GitHub-hosted runner'
+$onRunner = $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted'
+if (-not $onRunner -and $env:SNAPPY_TEST_MACHINE -ne '1') {
+    Fail 'this installs Snappy for real, so it runs only on a GitHub-hosted runner or a test machine'
 }
+# A new terminal's PowerShell: PowerShell 7 where it's installed, as on the runners, else the
+# Windows PowerShell every Windows has.
+$Shell = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell' }
+$Temp = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
 
 $pattern = if ($Package -eq 'msi') { 'Snappy-*-windows-*.msi' } else { 'Snappy-*-windows-*-setup.exe' }
 $file = Get-ChildItem -Path $Folder -Filter $pattern -Recurse | Select-Object -First 1
@@ -66,7 +72,7 @@ function Get-UserPathEntries {
 # the runner's own environment instead, which no installer changes.
 function Invoke-InNewShell([string] $Command) {
     $setPath = '$env:Path = [Environment]::GetEnvironmentVariable(''Path'', ''Machine'') + '';'' + [Environment]::GetEnvironmentVariable(''Path'', ''User''); '
-    $output = & pwsh -NoProfile -NonInteractive -Command ($setPath + $Command) 2>&1 | Out-String
+    $output = & $Shell -NoProfile -NonInteractive -Command ($setPath + $Command) 2>&1 | Out-String
     return [pscustomobject]@{ Output = $output.Trim(); Code = $LASTEXITCODE }
 }
 
@@ -81,7 +87,7 @@ Write-Host "The Path before: $pathBefore"
 
 Write-Host "== Installing $($file.Name)"
 if ($Package -eq 'msi') {
-    $log = Join-Path $env:RUNNER_TEMP 'snappy-msi.log'
+    $log = Join-Path $Temp 'snappy-msi.log'
     $process = Start-Process -FilePath msiexec.exe -ArgumentList '/i', "`"$($file.FullName)`"", '/qn', '/norestart', '/l*v', "`"$log`"" -Wait -PassThru
     if ($InstalledCodes -notcontains $process.ExitCode) {
         Get-Content -LiteralPath $log -Tail 50 -ErrorAction SilentlyContinue
@@ -133,7 +139,7 @@ $found = Invoke-InNewShell 'Get-Command snappy -CommandType Application -ErrorAc
 if ($found.Output) { Fail "a new shell still finds snappy: $($found.Output)" }
 
 Write-Host '== Uninstalling again'
-$said = (& pwsh -NoProfile -NonInteractive -File (Join-Path $Root 'tools\uninstall\uninstall.ps1') -Yes -DeleteSettings *>&1 | Out-String).Trim()
+$said = (& $Shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $Root 'tools\uninstall\uninstall.ps1') -Yes -DeleteSettings *>&1 | Out-String).Trim()
 Write-Host $said
 if ($said -ne "Snappy isn't installed.") { Fail 'the second uninstall found something' }
 Write-Host "PASS $Package"
