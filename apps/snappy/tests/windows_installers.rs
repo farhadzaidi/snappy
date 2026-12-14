@@ -1,5 +1,6 @@
-//! The Windows installers, `packaging/windows/`: what the setup program, the MSI, and the scripts
-//! the MSI runs must agree on, which only a build on Windows would otherwise show.
+//! The Windows installers, `packaging/windows/`: what the setup program, the MSI, the scripts
+//! the MSI runs, and the release's Windows builds must agree on, which only a build on Windows
+//! would otherwise show.
 #![allow(clippy::unwrap_used)]
 
 use std::path::Path;
@@ -144,4 +145,41 @@ fn the_msi_refuses_while_the_setup_program_is_installed() {
 #[test]
 fn the_msi_stops_snappy_only_once_it_may_install() {
     assert!(package().contains("<Custom Action=\"SetStopForRestart\" After=\"LaunchConditions\""));
+}
+
+#[test]
+fn the_windows_installers_show_the_license_without_asking_to_accept_it() {
+    let setup = setup_program();
+    assert!(setup.contains("!define MUI_LICENSEPAGE_BUTTON \"$(^NextBtn)\""));
+    assert!(setup.contains("!insertmacro MUI_PAGE_LICENSE \"${LICENSE_RTF}\""));
+    assert!(!setup.contains("MUI_LICENSEPAGE_CHECKBOX"));
+    assert!(!setup.contains("MUI_LICENSEPAGE_RADIOBUTTONS"));
+    let package = package();
+    assert!(package.contains("<Text SourceFile=\"$(var.LicenseRtf)\" />"));
+    assert!(!package.contains("LicenseAgreementDlg\""));
+    assert!(!package.contains("LicenseAccepted"));
+}
+
+#[test]
+fn the_windows_builds_write_the_license_where_the_installers_read_it() {
+    let workflow = repository_file(".github/workflows/release.yml");
+    let license = r#"\\target\\installer\\License.rtf""#;
+    assert_eq!(
+        workflow
+            .matches("; ./packaging/windows/license-rtf.ps1 target/installer/License.rtf\"")
+            .count(),
+        2
+    );
+    assert_eq!(
+        workflow
+            .matches(&format!("\"LicenseRtf\": \"${{GITHUB_WORKSPACE}}{license}"))
+            .count(),
+        2
+    );
+    assert_eq!(
+        workflow
+            .matches(&format!("\"LICENSE_RTF\": \"${{GITHUB_WORKSPACE}}{license}"))
+            .count(),
+        2
+    );
 }

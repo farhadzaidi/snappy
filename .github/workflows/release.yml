@@ -78,6 +78,8 @@ jobs:
       macos-require: application,installer,notarization
       # Ubuntu 22.04's older glibc lets the Linux programs run on more distributions.
       # bundle.sh signs ad hoc ("-"); ship signs the app again with the Developer ID identity.
+      # The Windows builds write LICENSE as RTF for the license pages of the MSI and the setup
+      # program, which read it from LicenseRtf and LICENSE_RTF.
       build-matrix: |
         [
           {"name": "macos", "runner": "macos-15", "timeout": 120,
@@ -100,31 +102,35 @@ jobs:
            "rust-targets": ["wasm32-unknown-unknown", "x86_64-pc-windows-msvc"],
            "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
            "node": "22", "pnpm": true, "node-dir": "apps/app/ui",
-           "build": "pnpm -C apps/app/ui build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; cargo build --release --locked --target x86_64-pc-windows-msvc -p snappy -p snappy-app",
+           "build": "pnpm -C apps/app/ui build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; cargo build --release --locked --target x86_64-pc-windows-msvc -p snappy -p snappy-app; if ($LASTEXITCODE) { exit $LASTEXITCODE }; ./packaging/windows/license-rtf.ps1 target/installer/License.rtf",
            "msi": {"source": "packaging/windows/snappy.wxs", "output": "Snappy-{version}-windows-{arch}.msi",
                    "extensions": ["WixToolset.Util.wixext", "WixToolset.UI.wixext"],
                    "defines": {"BinDir": "${GITHUB_WORKSPACE}\\target\\x86_64-pc-windows-msvc\\release",
                                "Root": "${GITHUB_WORKSPACE}",
+                               "LicenseRtf": "${GITHUB_WORKSPACE}\\target\\installer\\License.rtf",
                                "StopForRestart": "powershell-encoded:packaging/windows/stop-for-restart.ps1",
                                "StartAfterRestart": "powershell-encoded:packaging/windows/start-after-restart.ps1"}},
            "nsis": {"script": "packaging/windows/snappy.nsi", "output": "Snappy-{version}-windows-{arch}-setup.exe",
                     "defines": {"BINDIR": "${GITHUB_WORKSPACE}\\target\\x86_64-pc-windows-msvc\\release",
-                                "ROOT": "${GITHUB_WORKSPACE}"}},
+                                "ROOT": "${GITHUB_WORKSPACE}",
+                                "LICENSE_RTF": "${GITHUB_WORKSPACE}\\target\\installer\\License.rtf"}},
            "summary": "The MSI and the setup program are unsigned, so SmartScreen warns on first run."},
           {"name": "windows-arm64", "runner": "windows-11-arm", "shell": "pwsh",
            "rust-targets": ["wasm32-unknown-unknown", "aarch64-pc-windows-msvc"],
            "cargo-tools": ["wasm-bindgen-cli@0.2.130"],
            "node": "22", "pnpm": true, "node-dir": "apps/app/ui",
-           "build": "pnpm -C apps/app/ui build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; cargo build --release --locked --target aarch64-pc-windows-msvc -p snappy -p snappy-app",
+           "build": "pnpm -C apps/app/ui build; if ($LASTEXITCODE) { exit $LASTEXITCODE }; cargo build --release --locked --target aarch64-pc-windows-msvc -p snappy -p snappy-app; if ($LASTEXITCODE) { exit $LASTEXITCODE }; ./packaging/windows/license-rtf.ps1 target/installer/License.rtf",
            "msi": {"source": "packaging/windows/snappy.wxs", "output": "Snappy-{version}-windows-{arch}.msi",
                    "extensions": ["WixToolset.Util.wixext", "WixToolset.UI.wixext"],
                    "defines": {"BinDir": "${GITHUB_WORKSPACE}\\target\\aarch64-pc-windows-msvc\\release",
                                "Root": "${GITHUB_WORKSPACE}",
+                               "LicenseRtf": "${GITHUB_WORKSPACE}\\target\\installer\\License.rtf",
                                "StopForRestart": "powershell-encoded:packaging/windows/stop-for-restart.ps1",
                                "StartAfterRestart": "powershell-encoded:packaging/windows/start-after-restart.ps1"}},
            "nsis": {"script": "packaging/windows/snappy.nsi", "output": "Snappy-{version}-windows-{arch}-setup.exe",
                     "defines": {"BINDIR": "${GITHUB_WORKSPACE}\\target\\aarch64-pc-windows-msvc\\release",
-                                "ROOT": "${GITHUB_WORKSPACE}"}},
+                                "ROOT": "${GITHUB_WORKSPACE}",
+                                "LICENSE_RTF": "${GITHUB_WORKSPACE}\\target\\installer\\License.rtf"}},
            "summary": "The MSI and the setup program are unsigned, so SmartScreen warns on first run."},
           {"name": "linux-x86_64", "runner": "ubuntu-22.04",
            "rust-targets": ["wasm32-unknown-unknown"],

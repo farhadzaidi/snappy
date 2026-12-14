@@ -2,7 +2,10 @@
 ; nsis field), which runs:
 ;
 ;   makensis /DVERSION=<version> /DARCH=<x64|arm64> /DBINDIR=<folder with the programs>
-;            /DROOT=<repository> /DOUTFILE=<setup.exe> packaging\windows\snappy.nsi
+;            /DROOT=<repository> /DLICENSE_RTF=<LICENSE as RTF> /DOUTFILE=<setup.exe>
+;            packaging\windows\snappy.nsi
+;
+; license-rtf.ps1 writes LICENSE_RTF, in the release's build step.
 ;
 ; A per-user install, with no administrator rights, into %LOCALAPPDATA%\Programs\Snappy,
 ; where the README's manual install and the MSI put Snappy too.
@@ -72,7 +75,7 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "${ROOT}\packaging\windows\setup-header.bmp"
 !define MUI_WELCOMEPAGE_TITLE "Install Snappy"
-!define MUI_WELCOMEPAGE_TEXT "Snappy installs for your account only. Click Install to start."
+!define MUI_WELCOMEPAGE_TEXT "Snappy installs for your account only. Click Next to continue."
 !define MUI_FINISHPAGE_TITLE "Snappy is installed"
 !define MUI_FINISHPAGE_TEXT "Open it from the Start menu."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\snappy.exe"
@@ -80,6 +83,14 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 !define MUI_FINISHPAGE_NOREBOOTSUPPORT
 
 !insertmacro MUI_PAGE_WELCOME
+; The GPL, for information: it needn't be accepted to use Snappy, so the page has Next where
+; MUI has I Agree, and no check box or choice to accept.
+!define MUI_PAGE_HEADER_TEXT "License"
+!define MUI_PAGE_HEADER_SUBTEXT "Snappy is free software under the GNU General Public License."
+!define MUI_LICENSEPAGE_TEXT_TOP "Press Page Down to read more."
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "You don't have to accept this license to use Snappy. It applies when you share or change Snappy. Click Next to install."
+!define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
+!insertmacro MUI_PAGE_LICENSE "${LICENSE_RTF}"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM

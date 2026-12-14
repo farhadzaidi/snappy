@@ -5,9 +5,11 @@
 
     wix build -arch <x64|arm64> -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext
       -d Version=<version> -d BinDir=<folder with snappy.exe and snappy-app.exe> -d Root=<repository>
+      -d LicenseRtf=<LICENSE as RTF>
       -d StopForRestart=<stop-for-restart.ps1, encoded> -d StartAfterRestart=<start-after-restart.ps1, encoded>
 
-  The two scripts go to PowerShell's -EncodedCommand, base64 of their UTF-16 text.
+  license-rtf.ps1 writes LicenseRtf, in the release's build step. The two scripts go to
+  PowerShell's -EncodedCommand, base64 of their UTF-16 text.
 
   A per-user install, with no administrator rights, into %LOCALAPPDATA%\Programs\Snappy,
   where the README's manual install puts Snappy too.
@@ -56,10 +58,12 @@
     <Property Id="ARPNOMODIFY" Value="1" />
     <Property Id="ARPNOREPAIR" Value="1" />
 
-    <!-- The pages: a welcome page that installs, the progress page, and a finish page, with
-         the pictures packaging/branding/generate.py draws. WixUI_Minimal, the smallest of
-         WiX's sets, opens on a license agreement to accept, so this is that set with welcome
-         and finish pages of its own, which say what the other installers say. -->
+    <!-- The pages: a welcome page, the license, the progress page, and a finish page, with
+         the pictures packaging/branding/generate.py draws. The license is there for
+         information, since the GPL needn't be accepted to use Snappy, but WiX's own license
+         page, which WixUI_Minimal, the smallest of its sets, opens on, has a box to tick before
+         Next. So this is that set's common pages with welcome, license, and finish pages of its
+         own, which say what the setup program says. -->
     <WixVariable Id="WixUIBannerBmp" Value="$(var.Root)\packaging\windows\msi-banner.bmp" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.Root)\packaging\windows\msi-dialog.bmp" />
     <UI Id="SnappyUI">
@@ -77,11 +81,32 @@
       <DialogRef Id="ResumeDlg" />
       <DialogRef Id="UserExit" />
 
-      <!-- Laid out as WiX's own welcome and finish pages. Install does what the license
-           page's button does. -->
+      <!-- Laid out as WiX's own welcome, license, and finish pages. -->
       <Dialog Id="SnappyWelcomeDlg" Width="370" Height="270" Title="!(loc.WelcomeDlg_Title)">
-        <Control Id="Install" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
-                 Text="!(loc.VerifyReadyDlgInstall)">
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.WixUINext)">
+          <Publish Event="NewDialog" Value="SnappyLicenseDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes"
+                 Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no"
+                 Text="WixUI_Bmp_Dialog" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes"
+                 Text="!(loc.WixUIBack)" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Bigger}Install Snappy" />
+        <Control Id="Description" Type="Text" X="135" Y="56" Width="220" Height="60" Transparent="yes"
+                 NoPrefix="yes" Text="Snappy installs for your account only. Click Next to continue." />
+      </Dialog>
+
+      <!-- The GPL, for information: no box to tick, and Next installs, doing what the Next
+           of WiX's last page before installing does. -->
+      <Dialog Id="SnappyLicenseDlg" Width="370" Height="270" Title="!(loc.LicenseAgreementDlg_Title)">
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.WixUINext)">
           <Publish Event="SpawnWaitDialog" Value="WaitForCostingDlg"
                    Condition="!(wix.WixUICostingPopupOptOut) OR CostingComplete = 1" />
           <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
@@ -98,15 +123,23 @@
                  Text="!(loc.WixUICancel)">
           <Publish Event="SpawnDialog" Value="CancelDlg" />
         </Control>
-        <Control Id="Bitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no"
-                 Text="WixUI_Bmp_Dialog" />
-        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes"
-                 Text="!(loc.WixUIBack)" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="SnappyWelcomeDlg" />
+        </Control>
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no"
+                 Text="WixUI_Bmp_Banner" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
-        <Control Id="Title" Type="Text" X="135" Y="20" Width="220" Height="60" Transparent="yes" NoPrefix="yes"
-                 Text="{\WixUI_Font_Bigger}Install Snappy" />
-        <Control Id="Description" Type="Text" X="135" Y="56" Width="220" Height="60" Transparent="yes"
-                 NoPrefix="yes" Text="Snappy installs for your account only. Click Install to start." />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Title}License" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes"
+                 NoPrefix="yes" Text="Snappy is free software under the GNU General Public License." />
+        <Control Id="LicenseText" Type="ScrollableText" X="20" Y="60" Width="330" Height="140" Sunken="yes"
+                 TabSkip="no">
+          <Text SourceFile="$(var.LicenseRtf)" />
+        </Control>
+        <Control Id="NotRequired" Type="Text" X="20" Y="205" Width="330" Height="26" NoPrefix="yes"
+                 Text="You don't have to accept this license to use Snappy. It applies when you share or change Snappy. Click Next to install." />
       </Dialog>
 
       <Dialog Id="SnappyExitDlg" Width="370" Height="270" Title="!(loc.ExitDialog_Title)">
