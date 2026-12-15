@@ -88,8 +88,8 @@ VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 !define MUI_PAGE_HEADER_TEXT "License"
 !define MUI_PAGE_HEADER_SUBTEXT "Snappy is free software under the GNU General Public License."
 !define MUI_LICENSEPAGE_TEXT_TOP "Press Page Down to read more."
-!define MUI_LICENSEPAGE_TEXT_BOTTOM "You don't have to accept this license to use Snappy. It applies when you share or change Snappy. Click Next to install."
-!define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "You don't have to accept this license to use Snappy. It applies when you share or change Snappy. Click Install to install it."
+!define MUI_LICENSEPAGE_BUTTON "$(^InstallBtn)"
 !insertmacro MUI_PAGE_LICENSE "${LICENSE_RTF}"
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH

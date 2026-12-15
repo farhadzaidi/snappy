@@ -150,7 +150,7 @@ fn the_msi_stops_snappy_only_once_it_may_install() {
 #[test]
 fn the_windows_installers_show_the_license_without_asking_to_accept_it() {
     let setup = setup_program();
-    assert!(setup.contains("!define MUI_LICENSEPAGE_BUTTON \"$(^NextBtn)\""));
+    assert!(setup.contains("!define MUI_LICENSEPAGE_BUTTON \"$(^InstallBtn)\""));
     assert!(setup.contains("!insertmacro MUI_PAGE_LICENSE \"${LICENSE_RTF}\""));
     assert!(!setup.contains("MUI_LICENSEPAGE_CHECKBOX"));
     assert!(!setup.contains("MUI_LICENSEPAGE_RADIOBUTTONS"));
@@ -158,6 +158,11 @@ fn the_windows_installers_show_the_license_without_asking_to_accept_it() {
     assert!(package.contains("<Text SourceFile=\"$(var.LicenseRtf)\" />"));
     assert!(!package.contains("LicenseAgreementDlg\""));
     assert!(!package.contains("LicenseAccepted"));
+    let license_page = package
+        .split("<Dialog Id=\"SnappyLicenseDlg\"")
+        .nth(1)
+        .unwrap_or_default();
+    assert!(license_page.contains("Text=\"!(loc.VerifyReadyDlgInstall)\""));
 }
 
 #[test]

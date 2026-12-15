@@ -102,11 +102,11 @@
                  NoPrefix="yes" Text="Snappy installs for your account only. Click Next to continue." />
       </Dialog>
 
-      <!-- The GPL, for information: no box to tick, and Next installs, doing what the Next
-           of WiX's last page before installing does. -->
+      <!-- The GPL, for information: no box to tick. It's the last page before installing, so its
+           button says Install and does what the Install of WiX's ready-to-install page does. -->
       <Dialog Id="SnappyLicenseDlg" Width="370" Height="270" Title="!(loc.LicenseAgreementDlg_Title)">
-        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
-                 Text="!(loc.WixUINext)">
+        <Control Id="Install" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes"
+                 Text="!(loc.VerifyReadyDlgInstall)">
           <Publish Event="SpawnWaitDialog" Value="WaitForCostingDlg"
                    Condition="!(wix.WixUICostingPopupOptOut) OR CostingComplete = 1" />
           <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
@@ -139,7 +139,7 @@
           <Text SourceFile="$(var.LicenseRtf)" />
         </Control>
         <Control Id="NotRequired" Type="Text" X="20" Y="205" Width="330" Height="26" NoPrefix="yes"
-                 Text="You don't have to accept this license to use Snappy. It applies when you share or change Snappy. Click Next to install." />
+                 Text="You don't have to accept this license to use Snappy. It applies when you share or change Snappy. Click Install to install it." />
       </Dialog>
 
       <Dialog Id="SnappyExitDlg" Width="370" Height="270" Title="!(loc.ExitDialog_Title)">
