@@ -531,6 +531,19 @@ test("the help popover explains snapping", async ({ page }) => {
   await expect(help).not.toContainText("Workspace shortcuts are in Workspaces");
 });
 
+test("the help popover fits in the smallest window and scrolls", async ({ page }) => {
+  // The window's minimum size, from tauri.conf.json.
+  const height = 680;
+  await page.setViewportSize({ width: 940, height });
+  await page.getByRole("button", { name: "Shortcuts and help" }).click();
+  const help = page.getByRole("dialog", { name: "Shortcuts and help" });
+  const box = await help.boundingBox();
+  expect((box?.y ?? 0) + (box?.height ?? Infinity)).toBeLessThanOrEqual(height);
+  const last = help.locator(".help-row").last();
+  await last.scrollIntoViewIfNeeded();
+  await expect(last).toBeInViewport();
+});
+
 test("messages can be dismissed", async ({ page }) => {
   await page.getByRole("button", { name: "Export settings" }).click();
   await page.getByRole("button", { name: "Dismiss message" }).click();

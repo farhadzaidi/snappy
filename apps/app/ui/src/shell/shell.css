@@ -150,9 +150,13 @@
   position: relative;
 }
 
+/* Its list is taller than a short window: it scrolls instead of running off the bottom. The
+   height leaves the header above it and a margin below. */
 .help-popover {
   width: 380px;
+  max-height: calc(100vh - 66px);
   padding: 24px;
+  overflow-y: auto;
 }
 
 .help-content {
