@@ -1,3 +1,4 @@
+import { About } from "./About";
 import { BackupGroup, DebugGroup, StartupGroup, TerminalGroup } from "./AppGroups";
 import { ResetGroup } from "./Resets";
 import { ShortcutGroups } from "./ShortcutGroups";
@@ -20,6 +21,7 @@ export function SettingsPage() {
         <DebugGroup />
         <ResetGroup />
         <UninstallGroup />
+        <About />
       </div>
     </div>
   );

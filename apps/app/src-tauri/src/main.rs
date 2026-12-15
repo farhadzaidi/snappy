@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod daemon;
+mod links;
 mod settings_file;
 mod uninstall;
 mod visibility;
@@ -15,6 +16,7 @@ use snappy_ipc::Command;
 use tauri::{AppHandle, State};
 
 use crate::daemon::{Inbox, Outbox};
+use crate::links::Link;
 use crate::settings_file::SettingsFileError;
 use crate::uninstall::{Outcome, Uninstall, UninstallError};
 use crate::visibility::Visibility;
@@ -65,6 +67,13 @@ async fn uninstall(
     uninstall.run(&app, delete_settings)
 }
 
+/// Open one of the links at the foot of Settings. Async, so finding the file and starting its
+/// viewer or the browser happen off the main thread.
+#[tauri::command]
+async fn open_link(app: AppHandle, link: Link) {
+    links::open(&app, link);
+}
+
 /// Close the app, as after an uninstall that stopped part way left it with no daemon.
 #[tauri::command]
 fn quit(app: AppHandle) {
@@ -96,6 +105,7 @@ fn main() {
             read_settings_file,
             write_settings_file,
             uninstall,
+            open_link,
             quit
         ])
         .setup(move |app| {
@@ -158,6 +168,7 @@ mod tests {
             "read_settings_file",
             "write_settings_file",
             "uninstall",
+            "open_link",
             "quit",
         ];
         let events = [crate::daemon::MESSAGE_EVENT, crate::uninstall::UNINSTALL_EVENT];

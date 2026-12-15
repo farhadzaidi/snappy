@@ -88,7 +88,7 @@ That keeps the file in the program that showed the picker, and the daemon never 
 
 The app is two layers.
 
-**A Rust shell**, in `apps/app/src-tauri`, built with Tauri. It passes messages between the pipes and the web UI, adds the Edit menu that text fields on macOS need for copy and paste, reports which display the window is on, shows the window when the UI says it has drawn or after a deadline, reads and writes import and export files (`src/settings_file.rs`), and runs the uninstall Settings asks for (`src/uninstall.rs`). Its content security policy allows only bundled files, and its one plugin is the file dialog.
+**A Rust shell**, in `apps/app/src-tauri`, built with Tauri. It passes messages between the pipes and the web UI, adds the Edit menu that text fields on macOS need for copy and paste, reports which display the window is on, shows the window when the UI says it has drawn or after a deadline, reads and writes import and export files (`src/settings_file.rs`), runs the uninstall Settings asks for (`src/uninstall.rs`), and opens the links at the foot of Settings (`src/links.rs`). Its content security policy allows only bundled files, and its one plugin is the file dialog.
 
 **A React UI**, in `apps/app/ui/src`. It has four pages, Layouts, Editor, Workspaces, and Settings, each in a folder of its own. `state/daemonClient.ts` sends commands and turns each new state into what the pages draw.
 
@@ -107,6 +107,12 @@ The UI keeps the draft, the selection, the clipboard, and undo (`editor/draft.ts
 ### The fake daemon
 
 `apps/app/ui/src/bridge/fake/` stands in for the real daemon during development and in the UI's tests. It speaks the same messages and applies commands with the real core rules, so the UI behaves as it would against the real thing. [CONTRIBUTING.md](../CONTRIBUTING.md#working-on-the-app-in-a-browser) shows how to use it.
+
+### The fine print at the foot of Settings
+
+Under the last group, Settings shows Snappy's version, its author, and that it's free software under the GNU GPL, version 3 or later, then four links: **License**, **Source code**, **Report a bug**, and **Third-party notices** (`settings/About.tsx`). The version is the one Tauri reports for the app, which comes from Cargo.
+
+The UI names a link, never an address, and the shell decides where it leads, so the window can't have it open anything else. Source code opens the repository and Report a bug its issues, in the browser. License and Third-party notices open the `LICENSE` and `THIRD-PARTY-NOTICES.md` installed with the program, in the system's viewer for them: on macOS in `Snappy.app/Contents/Resources`, on Windows beside the programs, and on Linux in `share/licenses/snappy-app` under the folder whose `bin` holds them, as the packages and the tarball install them. When the file isn't there, as in a development build, or the system reports it can't open it, the link opens that file in the repository at the version's tag instead. The shell opens them with the opener plugin's functions, without the plugin's commands, so the web view has no way to open anything itself.
 
 ## Adding a command
 
@@ -160,7 +166,7 @@ It says what it did, one line at a time, and exits with status 1 if anything is 
 
 ### From Snappy's window
 
-Settings ends with **Uninstall Snappy**. It asks first, "Uninstall Snappy?", with **Also delete my settings** unticked, then the app's shell runs the daemon's program, the one inside the macOS app or beside the app's own, as `snappy uninstall --yes`, adding `--delete-settings` when the box is ticked. So it's the same uninstall as in a terminal, step for step. While it runs the dialog shows a spinner, then "Snappy is uninstalled" with an OK button that closes the app, or what went wrong. On Windows the app closes as soon as it succeeds, so the installer's uninstaller can delete it. It has no terminal, so a removal that needs an administrator shows the system's password dialog (step 1), and on Windows the setup program's or Windows Installer's own uninstall takes over once it exits, as above.
+Settings' last group is **Uninstall Snappy**. It asks first, "Uninstall Snappy?", with **Also delete my settings** unticked, then the app's shell runs the daemon's program, the one inside the macOS app or beside the app's own, as `snappy uninstall --yes`, adding `--delete-settings` when the box is ticked. So it's the same uninstall as in a terminal, step for step. While it runs the dialog shows a spinner, then "Snappy is uninstalled" with an OK button that closes the app, or what went wrong. On Windows the app closes as soon as it succeeds, so the installer's uninstaller can delete it. It has no terminal, so a removal that needs an administrator shows the system's password dialog (step 1), and on Windows the setup program's or Windows Installer's own uninstall takes over once it exits, as above.
 
 The window shows each line the uninstall says as it goes. The uninstall quits the daemon, which closes the app's pipes; the app stays open anyway until the uninstall ends. Then:
 

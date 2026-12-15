@@ -150,6 +150,9 @@ export class FakeDaemon implements Transport {
   }
 }
 
+/** The version the fake app reports. */
+const FAKE_APP_VERSION = "1.1.0";
+
 export function fakeBridge(
   daemon: FakeDaemon,
   files: FakeFiles,
@@ -162,5 +165,8 @@ export function fakeBridge(
     uninstaller,
     windowDisplayFrame: () => Promise.resolve(FAKE_DISPLAYS[0]?.frame ?? null),
     showWindow: () => shellWindow.show(),
+    appVersion: () => Promise.resolve(FAKE_APP_VERSION),
+    // A browser tab has nothing to open the links with.
+    openLink: () => undefined,
   };
 }

@@ -12,6 +12,30 @@
   padding: 28px;
 }
 
+/* Fine print under the last group, set apart from the groups so it doesn't read as one more. */
+.about {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.about-link {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  transition: color 120ms ease;
+}
+
+.about-link:hover {
+  color: var(--text);
+  text-decoration-color: currentColor;
+}
+
 .setting-menu {
   width: 180px;
 }

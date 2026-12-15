@@ -41,6 +41,12 @@ export interface Uninstaller {
   quit(): void;
 }
 
+/**
+ * The links at the foot of the Settings page. The shell knows where each one leads, so the
+ * window can't ask it to open any other address.
+ */
+export type AboutLink = "license" | "source" | "issues" | "notices";
+
 export interface Bridge {
   transport: Transport;
   files: SettingsFiles;
@@ -49,6 +55,10 @@ export interface Bridge {
   windowDisplayFrame(): Promise<Rect | null>;
   /** Show the window, which stays hidden until the UI has drawn, and bring it forward. */
   showWindow(): void;
+  /** Snappy's version, as the app was built. */
+  appVersion(): Promise<string>;
+  /** Open `link`: a page in the browser, or an installed file in its viewer. */
+  openLink(link: AboutLink): void;
 }
 
 /** The file name export suggests. */

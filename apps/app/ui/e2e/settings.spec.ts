@@ -889,11 +889,43 @@ test("an uninstall that can't start says why", async ({ page }) => {
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
 });
 
-test("the uninstall button is the last thing in Settings, on every platform", async ({ page }) => {
+test("the uninstall button is in the last group in Settings, on every platform", async ({ page }) => {
   for (const platform of ["macos", "windows", "linux"]) {
     await openApp(page, platform);
     await showPage(page, "Settings");
     const groups = page.locator(".settings-column > section");
     await expect(groups.last().getByRole("button", { name: "Uninstall Snappy" })).toBeVisible();
+  }
+});
+
+test("Settings ends with Snappy's version, author, license, and links, centered under the groups", async ({
+  page,
+}) => {
+  for (const platform of ["macos", "windows", "linux"]) {
+    await openApp(page, platform);
+    await showPage(page, "Settings");
+    const last = page.locator(".settings-column > *").last();
+    await expect(last).toHaveText(
+      "Snappy 1.1.0 · by Syed F Zaidi · Free software under the GNU GPL, version 3 or later" +
+        "License · Source code · Report a bug · Third-party notices",
+    );
+    await expect(last.getByRole("button")).toHaveText([
+      "License",
+      "Source code",
+      "Report a bug",
+      "Third-party notices",
+    ]);
+    const footer = await last.boundingBox();
+    const links = await last
+      .locator("p")
+      .last()
+      .evaluate((line) => {
+        const range = document.createRange();
+        range.selectNodeContents(line);
+        const { left, right } = range.getBoundingClientRect();
+        return { left, right };
+      });
+    const middle = (footer?.x ?? 0) + (footer?.width ?? 0) / 2;
+    expect(Math.abs((links.left + links.right) / 2 - middle)).toBeLessThan(2);
   }
 });

@@ -1,3 +1,4 @@
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -17,6 +18,7 @@ const WINDOW_DISPLAY_FRAME = "window_display_frame";
 const READ_SETTINGS_FILE = "read_settings_file";
 const WRITE_SETTINGS_FILE = "write_settings_file";
 const UNINSTALL = "uninstall";
+const OPEN_LINK = "open_link";
 const QUIT = "quit";
 const SETTINGS_FILES = [{ name: "Snappy settings", extensions: ["json"] }];
 
@@ -69,4 +71,6 @@ export const tauriBridge: Bridge = {
   },
   windowDisplayFrame: () => invoke<Rect | null>(WINDOW_DISPLAY_FRAME),
   showWindow: () => void invoke(SHOW_WINDOW),
+  appVersion: () => getVersion(),
+  openLink: (link) => void invoke(OPEN_LINK, { link }),
 };

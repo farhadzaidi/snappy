@@ -1,10 +1,11 @@
 {
   "identifier": "default",
-  "description": "The app's window: daemon messages arrive as events, and file pickers choose import and export paths.",
+  "description": "The app's window: daemon messages arrive as events, file pickers choose import and export paths, and the Settings page shows Snappy's version.",
   "windows": ["main"],
   "permissions": [
     "core:event:allow-listen",
     "core:event:allow-unlisten",
+    "core:app:allow-version",
     "dialog:allow-open",
     "dialog:allow-save"
   ]
