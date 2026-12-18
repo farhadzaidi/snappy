@@ -275,7 +275,7 @@ test("deleting a custom layout asks first", async ({ page }) => {
   await expect(page.getByText("No custom layouts yet")).toBeVisible();
 });
 
-test("the action bar keeps one order, and a narrow bar shows icons instead of hiding actions", async ({
+test("the action bar keeps one order, and a narrow bar gives up labels from its end instead of hiding actions", async ({
   page,
 }) => {
   const bar = actions(page);
@@ -294,6 +294,13 @@ test("the action bar keeps one order, and a narrow bar shows icons instead of hi
   await expect(bar.locator(".tool-button-compact")).toHaveCount(0);
   await expect(bar.locator(".action-divider")).toHaveCount(1);
   await expect(bar.getByRole("button", { name: "More actions" })).toHaveCount(0);
+
+  // Just too narrow for every label: only the last action, Delete, goes to its icon, so the
+  // bar reads like a preset's.
+  await page.setViewportSize({ width: 1080, height: 760 });
+  await expect(bar.locator(".tool-button-compact")).toHaveCount(1);
+  await expect(bar.getByRole("button", { name: "Delete" })).toHaveClass(/tool-button-compact/);
+  await expect(bar.getByRole("button", { name: "Duplicate" })).toHaveText("Duplicate");
 
   await page.setViewportSize({ width: 760, height: 760 });
   await expect(bar.locator(".tool-button-compact")).toHaveCount(4);
