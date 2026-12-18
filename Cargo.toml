@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/snappy", "apps/app/src-tauri"]
 
 [workspace.package]
-version = "1.1.0"
+version = "1.1.1"
 authors = ["Syed F Zaidi"]
 repository = "https://github.com/farhadzaidi/snappy"
 edition = "2024"

@@ -3970,7 +3970,7 @@ dependencies = [
 
 [[package]]
 name = "snappy"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "directories",
  "snappy-core",
@@ -3989,7 +3989,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-app"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4005,7 +4005,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-core"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "proptest",
  "serde",
@@ -4015,7 +4015,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-engine"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4029,7 +4029,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-fake"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "snappy-core",
  "snappy-platform",
@@ -4037,7 +4037,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-gnome"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4051,7 +4051,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-ipc"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4062,7 +4062,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-kwin"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4077,7 +4077,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-linux"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "ksni",
  "serde",
@@ -4089,7 +4089,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-live"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
@@ -4114,7 +4114,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-macos"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -4133,7 +4133,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-platform"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4142,7 +4142,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-wasm"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4152,7 +4152,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-windows"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "snappy-core",
  "snappy-platform",
@@ -4163,7 +4163,7 @@ dependencies = [
 
 [[package]]
 name = "snappy-x11"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
